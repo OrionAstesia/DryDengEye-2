@@ -1,0 +1,1541 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>👀</text></svg>">
+<title>DryDengEye-2</title>
+<style>
+/* ===== CSS Variables ===== */
+:root {
+  --primary: #2563eb;
+  --primary-light: #3b82f6;
+  --primary-dark: #1d4ed8;
+  --success: #16a34a;
+  --success-light: #dcfce7;
+  --danger: #dc2626;
+  --danger-light: #fef2f2;
+  --warning: #f59e0b;
+  --bg: #f1f5f9;
+  --card-bg: #ffffff;
+  --text: #1e293b;
+  --text-secondary: #64748b;
+  --border: #e2e8f0;
+  --radius: 12px;
+  --shadow: 0 1px 3px rgba(0,0,0,.08), 0 1px 2px rgba(0,0,0,.06);
+  --shadow-lg: 0 10px 25px rgba(0,0,0,.1), 0 4px 10px rgba(0,0,0,.06);
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans SC", sans-serif;
+}
+
+/* ===== Reset & Base ===== */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { font-size: 16px; }
+body {
+  font-family: var(--font);
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100dvh;
+  line-height: 1.5;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* ===== App Container ===== */
+.app {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 16px;
+  padding-bottom: 100px; /* room for bottom bar */
+  min-height: 100dvh;
+}
+
+/* ===== Header ===== */
+.header {
+  text-align: center;
+  padding: 20px 0 12px;
+}
+.header h1 {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: var(--primary);
+  letter-spacing: -.02em;
+}
+.header .subtitle {
+  font-size: .85rem;
+  color: var(--text-secondary);
+  margin-top: 2px;
+}
+
+/* ===== Setup Screen ===== */
+.setup {
+  background: var(--card-bg);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 24px;
+}
+.setup h2 {
+  font-size: 1.15rem;
+  font-weight: 600;
+  margin-bottom: 20px;
+  color: var(--text);
+}
+.form-group {
+  margin-bottom: 16px;
+}
+.form-group label {
+  display: block;
+  font-size: .875rem;
+  font-weight: 500;
+  margin-bottom: 6px;
+  color: var(--text-secondary);
+}
+.form-row {
+  display: flex;
+  gap: 12px;
+}
+.form-row .form-group { flex: 1; }
+
+/* Stepper: +/- buttons beside number input */
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.stepper input {
+  flex: 1;
+  text-align: center;
+  border-radius: 8px;
+  -moz-appearance: textfield;
+}
+.stepper input::-webkit-outer-spin-button,
+.stepper input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.btn-stepper {
+  width: 40px;
+  height: 42px;
+  border: 1.5px solid var(--border);
+  border-radius: 8px;
+  background: #f8fafc;
+  font-size: 1.2rem;
+  font-weight: 600;
+  color: var(--primary);
+  cursor: pointer;
+  font-family: var(--font);
+  transition: all .12s;
+  flex-shrink: 0;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.btn-stepper:hover { background: #eff6ff; }
+.btn-stepper:active { background: var(--primary); color: #fff; }
+
+input[type="number"],
+input[type="text"] {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1.5px solid var(--border);
+  border-radius: 8px;
+  font-size: 1rem;
+  font-family: var(--font);
+  color: var(--text);
+  background: var(--card-bg);
+  transition: border-color .15s;
+}
+input:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(37,99,235,.1);
+}
+.player-names { margin-top: 4px; }
+.player-name-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.player-name-row .index {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--primary);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: .8rem;
+  font-weight: 600;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background .15s;
+  user-select: none;
+}
+.player-name-row .index:hover {
+  filter: brightness(1.15);
+}
+.player-name-row .index.deleting {
+  background: var(--danger);
+}
+.player-name-row input { flex: 1; }
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 20px;
+  border: none;
+  border-radius: 8px;
+  font-size: .95rem;
+  font-weight: 600;
+  font-family: var(--font);
+  cursor: pointer;
+  transition: all .15s;
+  white-space: nowrap;
+}
+.btn:active { transform: scale(.96); }
+.btn-primary {
+  background: var(--primary);
+  color: #fff;
+}
+.btn-primary:hover { background: var(--primary-dark); }
+.btn-block { width: 100%; }
+.btn-lg { padding: 14px 24px; font-size: 1.05rem; }
+
+/* ===== Game Board ===== */
+.game-board { display: none; }
+.game-board.active { display: block; }
+.game-info {
+  display: flex;
+  justify-content: center;
+  gap: 24px;
+  padding: 12px 16px;
+  background: var(--card-bg);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+.game-info .info-item {
+  text-align: center;
+}
+.game-info .info-label {
+  font-size: .75rem;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: .05em;
+}
+.game-info .info-value {
+  font-size: 1.3rem;
+  font-weight: 700;
+  color: var(--primary);
+}
+
+/* ===== Player Cards Grid ===== */
+.players-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+@media (min-width: 500px) {
+  .players-grid { grid-template-columns: repeat(2, 1fr); }
+}
+@media (min-width: 700px) {
+  .players-grid { grid-template-columns: repeat(3, 1fr); }
+}
+
+/* ===== Player Card ===== */
+.player-card {
+  background: var(--card-bg);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 16px;
+  text-align: center;
+  transition: all .3s;
+  position: relative;
+  overflow: hidden;
+}
+.player-card.winner {
+  box-shadow: 0 0 0 3px var(--success), 0 0 20px rgba(22,163,74,.3);
+  animation: winner-pulse 1.2s ease-in-out infinite;
+}
+.player-card.winner .player-name { color: var(--success); }
+.player-card.locked { opacity: .6; pointer-events: none; }
+@keyframes winner-pulse {
+  0%, 100% { box-shadow: 0 0 0 3px var(--success), 0 0 20px rgba(22,163,74,.3); }
+  50% { box-shadow: 0 0 0 6px var(--success), 0 0 40px rgba(22,163,74,.5); }
+}
+
+.player-name {
+  font-size: 1rem;
+  font-weight: 700;
+  margin-bottom: 4px;
+  color: var(--text);
+  transition: color .3s;
+}
+.player-score {
+  font-size: 2.5rem;
+  font-weight: 800;
+  color: var(--primary);
+  line-height: 1.2;
+  margin-bottom: 4px;
+  transition: transform .15s;
+}
+.player-score.bump { animation: score-bump .3s ease-out; }
+@keyframes score-bump {
+  0% { transform: scale(1); }
+  50% { transform: scale(1.2); }
+  100% { transform: scale(1); }
+}
+.score-target-hint {
+  font-size: .75rem;
+  color: var(--text-secondary);
+  margin-bottom: 10px;
+}
+
+/* Quick add buttons */
+.quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+  margin-bottom: 10px;
+}
+/* Dice buttons */
+.btn-dice {
+  width: 52px;
+  height: 52px;
+  padding: 6px;
+  border: 2px solid var(--border);
+  border-radius: 10px;
+  background: #fff;
+  cursor: pointer;
+  transition: all .12s;
+}
+.btn-dice:hover {
+  border-color: var(--primary);
+  background: #eff6ff;
+  transform: translateY(-1px);
+  box-shadow: 0 2px 6px rgba(37,99,235,.15);
+}
+.btn-dice:active {
+  background: var(--primary);
+  transform: translateY(0);
+}
+.btn-dice:active .dot {
+  background: #fff;
+}
+.btn-dice:disabled {
+  opacity: .4;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+.btn-dice:disabled:hover {
+  transform: none;
+  box-shadow: none;
+}
+.dice-face {
+  display: grid;
+  grid-template: repeat(3, 1fr) / repeat(3, 1fr);
+  width: 100%;
+  height: 100%;
+  gap: 1px;
+  padding: 3px;
+}
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--primary-dark);
+  margin: auto;
+  transition: background .12s;
+}
+
+/* Custom add row */
+.custom-add {
+  display: flex;
+  gap: 6px;
+  justify-content: center;
+}
+.custom-add input {
+  width: 80px;
+  padding: 8px 10px;
+  border: 1.5px solid var(--border);
+  border-radius: 6px;
+  font-size: .9rem;
+  text-align: center;
+  font-family: var(--font);
+}
+.custom-add input:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(37,99,235,.1);
+}
+.btn-confirm {
+  padding: 8px 12px;
+  font-size: .85rem;
+  font-weight: 600;
+  border: none;
+  border-radius: 6px;
+  background: var(--primary);
+  color: #fff;
+  cursor: pointer;
+  transition: all .12s;
+  min-height: 44px;
+  min-width: 44px;
+}
+.btn-confirm:hover { background: var(--primary-dark); }
+.btn-confirm:active { transform: scale(.95); }
+
+/* ===== Bottom Bar ===== */
+.bottom-bar {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: var(--card-bg);
+  border-top: 1px solid var(--border);
+  padding: 12px 16px;
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
+  display: none;
+  justify-content: center;
+  gap: 12px;
+  z-index: 50;
+  box-shadow: 0 -2px 10px rgba(0,0,0,.05);
+}
+.bottom-bar.active { display: flex; }
+.btn-bottom {
+  padding: 12px 24px;
+  font-size: .95rem;
+  font-weight: 600;
+  border-radius: 8px;
+  border: none;
+  cursor: pointer;
+  font-family: var(--font);
+  transition: all .15s;
+  min-height: 48px;
+}
+.btn-bottom:active { transform: scale(.95); }
+.btn-undo {
+  background: var(--warning);
+  color: #fff;
+}
+.btn-undo:disabled {
+  background: #e2e8f0;
+  color: #94a3b8;
+  cursor: not-allowed;
+}
+.btn-undo:disabled:active { transform: none; }
+.btn-new-game {
+  background: #fff;
+  color: var(--danger);
+  border: 1.5px solid var(--danger);
+}
+
+/* ===== Win Overlay ===== */
+.overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,.5);
+  backdrop-filter: blur(4px);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+  padding: 20px;
+}
+.overlay.active { display: flex; }
+.overlay-dialog {
+  background: var(--card-bg);
+  border-radius: var(--radius);
+  padding: 32px 24px;
+  text-align: center;
+  box-shadow: var(--shadow-lg);
+  max-width: 360px;
+  width: 100%;
+  animation: overlay-in .3s ease-out;
+}
+@keyframes overlay-in {
+  from { transform: scale(.9); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+.overlay-icon {
+  font-size: 3rem;
+  margin-bottom: 12px;
+}
+.overlay-title {
+  font-size: 1.4rem;
+  font-weight: 700;
+  color: var(--success);
+  margin-bottom: 4px;
+}
+.overlay-name {
+  font-size: 1.1rem;
+  color: var(--text);
+  margin-bottom: 8px;
+}
+.overlay-score {
+  font-size: 2rem;
+  font-weight: 800;
+  color: var(--primary);
+  margin-bottom: 20px;
+}
+.btn-dismiss {
+  padding: 12px 28px;
+  font-size: .95rem;
+  font-weight: 600;
+  border: none;
+  border-radius: 8px;
+  background: var(--primary);
+  color: #fff;
+  cursor: pointer;
+  font-family: var(--font);
+}
+
+/* ===== Confirm Dialog ===== */
+.confirm-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,.5);
+  backdrop-filter: blur(4px);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  z-index: 200;
+  padding: 20px;
+}
+.confirm-overlay.active { display: flex; }
+.confirm-dialog {
+  background: var(--card-bg);
+  border-radius: var(--radius);
+  padding: 24px;
+  text-align: center;
+  box-shadow: var(--shadow-lg);
+  max-width: 340px;
+  width: 100%;
+}
+.confirm-dialog p {
+  font-size: 1rem;
+  margin-bottom: 20px;
+  color: var(--text);
+}
+.confirm-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+}
+.btn-cancel {
+  padding: 10px 20px;
+  font-size: .9rem;
+  font-weight: 600;
+  border: 1.5px solid var(--border);
+  border-radius: 8px;
+  background: var(--card-bg);
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-family: var(--font);
+}
+.btn-danger {
+  padding: 10px 20px;
+  font-size: .9rem;
+  font-weight: 600;
+  border: none;
+  border-radius: 8px;
+  background: var(--danger);
+  color: #fff;
+  cursor: pointer;
+  font-family: var(--font);
+}
+
+/* ===== Restore Prompt ===== */
+.restore-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,.5);
+  backdrop-filter: blur(4px);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  z-index: 200;
+  padding: 20px;
+}
+.restore-overlay.active { display: flex; }
+.restore-dialog {
+  background: var(--card-bg);
+  border-radius: var(--radius);
+  padding: 24px;
+  text-align: center;
+  box-shadow: var(--shadow-lg);
+  max-width: 340px;
+  width: 100%;
+}
+.restore-dialog p {
+  font-size: 1rem;
+  margin-bottom: 20px;
+  color: var(--text);
+}
+
+/* ===== Round Input Area ===== */
+.round-add-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: center;
+  margin-top: 6px;
+}
+.round-label {
+  font-size: .75rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+.round-input-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.round-input {
+  width: 56px;
+  height: 36px;
+  padding: 0 4px;
+  border: 2px solid var(--border);
+  border-radius: 6px;
+  font-size: .9rem;
+  text-align: center;
+  font-family: var(--font);
+  font-weight: 600;
+  color: var(--text);
+  background: var(--card-bg);
+  transition: all .15s;
+}
+.round-input:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(37,99,235,.15);
+}
+.round-input.modified {
+  border-color: var(--primary);
+  background: #eff6ff;
+}
+.btn-reset-round {
+  height: 36px;
+  padding: 0 10px;
+  font-size: .75rem;
+  font-weight: 600;
+  border: 2px solid var(--border);
+  border-radius: 6px;
+  background: var(--card-bg);
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-family: var(--font);
+  transition: all .12s;
+  white-space: nowrap;
+}
+.btn-reset-round:hover {
+  background: var(--danger-light);
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+/* ===== Submit Round Button (in bottom bar) ===== */
+.btn-submit-round {
+  background: var(--success);
+  color: #fff;
+}
+.btn-submit-round:hover {
+  background: #15803d;
+}
+.btn-submit-round:disabled {
+  background: #a7f3d0;
+  cursor: not-allowed;
+}
+.btn-submit-round:disabled:active {
+  transform: none;
+}
+
+/* ===== Round History Table ===== */
+.round-history {
+  background: var(--card-bg);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 20px;
+  margin-bottom: 16px;
+}
+.round-history h3 {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text);
+  margin-bottom: 12px;
+  text-align: center;
+}
+.round-table-wrap {
+  max-height: 300px;
+  overflow-y: auto;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+}
+.round-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: .875rem;
+  white-space: nowrap;
+}
+.round-table th,
+.round-table td {
+  padding: 8px 12px;
+  text-align: center;
+  border-bottom: 1px solid var(--border);
+}
+.round-table th {
+  font-weight: 600;
+  color: var(--text-secondary);
+  font-size: .8rem;
+  text-transform: uppercase;
+  letter-spacing: .03em;
+  background: #f8fafc;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.round-table tbody tr:last-child td {
+  border-bottom: none;
+}
+.round-table .change-positive {
+  color: var(--success);
+  font-weight: 600;
+}
+.round-table .change-negative {
+  color: var(--danger);
+  font-weight: 600;
+}
+.round-table .change-zero {
+  color: #94a3b8;
+}
+.cell-total {
+  display: block;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.3;
+}
+.cell-total.green {
+  color: var(--success);
+}
+.cell-change {
+  display: block;
+  font-size: .75rem;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+/* Crown & progress ring in table header */
+.crown {
+  display: block;
+  font-size: .9rem;
+  line-height: 1;
+  margin-bottom: 1px;
+}
+.progress-ring {
+  display: block;
+  margin: 4px auto 0;
+}
+.ring-bg {
+  fill: none;
+  stroke: var(--border);
+}
+.ring-fill {
+  fill: none;
+  stroke: var(--primary);
+  stroke-linecap: round;
+  transition: stroke-dashoffset .3s;
+}
+.round-table .col-round {
+  color: var(--text-secondary);
+  font-weight: 500;
+  width: 48px;
+}
+
+/* ===== Info bar round count ===== */
+.info-value.round-count {
+  color: var(--success);
+}
+
+</style>
+</head>
+<body>
+
+<div class="app" id="app">
+  <!-- Header -->
+  <div class="header">
+    <h1>DryDengEye-2</h1>
+    <p class="subtitle">纯前端 · 支持撤销 · 自动保存</p>
+  </div>
+
+  <!-- Setup Screen -->
+  <div class="setup" id="setupScreen">
+    <h2>开始新游戏</h2>
+    <div class="form-row">
+      <div class="form-group">
+        <label for="playerCount">玩家数量</label>
+        <div class="stepper">
+          <button class="btn-stepper" data-stepper="playerCount" data-dir="-1">−</button>
+          <input type="number" id="playerCount" min="2" max="10" value="3">
+          <button class="btn-stepper" data-stepper="playerCount" data-dir="1">+</button>
+        </div>
+      </div>
+      <div class="form-group">
+        <label for="targetScore">目标分数</label>
+        <div class="stepper">
+          <button class="btn-stepper" data-stepper="targetScore" data-dir="-1">−</button>
+          <input type="number" id="targetScore" min="1" max="9999" value="50">
+          <button class="btn-stepper" data-stepper="targetScore" data-dir="1">+</button>
+        </div>
+      </div>
+    </div>
+    <div class="form-group">
+      <label>玩家姓名（可留空自动生成）</label>
+      <div class="player-names" id="playerNameInputs"></div>
+    </div>
+    <button class="btn btn-primary btn-block btn-lg" id="btnStart">开始游戏</button>
+  </div>
+
+  <!-- Game Board -->
+  <div class="game-board" id="gameBoard">
+    <div class="game-info" id="gameInfo"></div>
+    <div class="players-grid" id="playersGrid"></div>
+    <div class="round-history" id="roundHistory" style="display:none;"></div>
+  </div>
+
+  <!-- Bottom Bar -->
+  <div class="bottom-bar" id="bottomBar">
+    <button class="btn-bottom btn-submit-round" id="btnSubmitRound">提交回合</button>
+    <button class="btn-bottom btn-undo" id="btnUndo" disabled>↩ 撤销</button>
+    <button class="btn-bottom btn-new-game" id="btnNewGame">新游戏</button>
+  </div>
+</div>
+
+<!-- Win Overlay -->
+<div class="overlay" id="winOverlay">
+  <div class="overlay-dialog">
+    <div class="overlay-icon">🏆</div>
+    <div class="overlay-title">恭喜获胜！</div>
+    <div class="overlay-name" id="winPlayerName"></div>
+    <div class="overlay-score" id="winPlayerScore"></div>
+    <button class="btn-dismiss" id="btnDismissWin">知道了</button>
+  </div>
+</div>
+
+<!-- Confirm New Game Overlay -->
+<div class="confirm-overlay" id="confirmOverlay">
+  <div class="confirm-dialog">
+    <p>确定返回设置界面吗？<br>当前游戏进度将会丢失。</p>
+    <div class="confirm-actions">
+      <button class="btn-cancel" id="btnCancelNewGame">取消</button>
+      <button class="btn-danger" id="btnConfirmNewGame">确定开始</button>
+    </div>
+  </div>
+</div>
+
+<!-- Restore Prompt Overlay -->
+<div class="restore-overlay" id="restoreOverlay">
+  <div class="restore-dialog">
+    <p>检测到上次未完成的游戏，是否继续？</p>
+    <div class="confirm-actions">
+      <button class="btn-cancel" id="btnDiscardSave">不，开始新游戏</button>
+      <button class="btn-danger" id="btnRestoreSave" style="background: var(--primary);">继续上次游戏</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  // ==================== localStorage 工具 ====================
+  const STORAGE_KEY = 'scorekeeper_game_state';
+
+  function saveState(state) {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch (e) {
+      // 存储满或隐私模式，静默失败
+      console.warn('无法保存游戏状态:', e.message);
+    }
+  }
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) {
+      console.warn('无法读取游戏状态:', e.message);
+      return null;
+    }
+  }
+
+  function clearState() {
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch (e) { /* 静默 */ }
+  }
+
+  // ==================== 游戏状态 ====================
+  let game = {
+    players: [],       // string[]
+    scores: [],        // number[]
+    target: 100,       // number
+    rounds: [],        // { changes: number[] }[] — 每回合各玩家的分数变化
+    winner: null,      // null | string
+  };
+
+  // ==================== DOM 引用 ====================
+  const $ = (sel) => document.querySelector(sel);
+  const setupScreen = $('#setupScreen');
+  const gameBoard = $('#gameBoard');
+  const bottomBar = $('#bottomBar');
+  const playersGrid = $('#playersGrid');
+  const gameInfo = $('#gameInfo');
+  const playerNameInputs = $('#playerNameInputs');
+  const btnStart = $('#btnStart');
+  const btnUndo = $('#btnUndo');
+  const btnNewGame = $('#btnNewGame');
+  const btnSubmitRound = $('#btnSubmitRound');
+  const roundHistory = $('#roundHistory');
+  const winOverlay = $('#winOverlay');
+  const winPlayerName = $('#winPlayerName');
+  const winPlayerScore = $('#winPlayerScore');
+  const btnDismissWin = $('#btnDismissWin');
+  const confirmOverlay = $('#confirmOverlay');
+  const btnCancelNewGame = $('#btnCancelNewGame');
+  const btnConfirmNewGame = $('#btnConfirmNewGame');
+  const restoreOverlay = $('#restoreOverlay');
+  const btnDiscardSave = $('#btnDiscardSave');
+  const btnRestoreSave = $('#btnRestoreSave');
+  const playerCountInput = $('#playerCount');
+  const targetScoreInput = $('#targetScore');
+
+  // ==================== 动态生成玩家姓名输入框 ====================
+  function renderPlayerNameInputs() {
+    const count = parseInt(playerCountInput.value) || 2;
+    const clamped = Math.max(2, Math.min(10, count));
+    playerCountInput.value = clamped;
+
+    // 读取现有姓名，以便增减时保留
+    const existingInputs = playerNameInputs.querySelectorAll('.player-name-input');
+    const existingNames = Array.from(existingInputs).map(inp => inp.value);
+
+    playerNameInputs.innerHTML = '';
+    for (let i = 0; i < clamped; i++) {
+      const row = document.createElement('div');
+      row.className = 'player-name-row';
+      // 保留已有姓名，新增行为空
+      const name = existingNames[i] || '';
+      row.innerHTML = `
+        <span class="index">${i + 1}</span>
+        <input type="text" class="player-name-input" value="${escapeHtml(name)}" placeholder="玩家${i + 1}" maxlength="20">
+      `;
+      playerNameInputs.appendChild(row);
+    }
+  }
+
+  playerCountInput.addEventListener('input', renderPlayerNameInputs);
+  renderPlayerNameInputs();
+
+  // 点击玩家标号：第一次变红叉，第二次删除该玩家
+  playerNameInputs.addEventListener('click', function (e) {
+    const indexEl = e.target.closest('.index');
+    if (!indexEl) return;
+
+    if (indexEl.classList.contains('deleting')) {
+      // 第二次点击：删除该玩家
+      const row = indexEl.closest('.player-name-row');
+      row.remove();
+      // 更新剩余标号
+      const remaining = playerNameInputs.querySelectorAll('.player-name-row');
+      remaining.forEach((r, i) => {
+        r.querySelector('.index').textContent = i + 1;
+      });
+      // 同步玩家数量（不触发重渲染）
+      playerCountInput.value = Math.max(2, remaining.length);
+    } else {
+      // 第一次点击：标记为待删除（取消其他标记）
+      playerNameInputs.querySelectorAll('.index.deleting').forEach(el => {
+        el.classList.remove('deleting');
+        el.textContent = el.dataset.original || el.textContent;
+      });
+      indexEl.dataset.original = indexEl.textContent;
+      indexEl.textContent = '✕';
+      indexEl.classList.add('deleting');
+    }
+  });
+
+  // Stepper 按钮：点击 − / + 修改数字
+  setupScreen.addEventListener('click', function (e) {
+    const btn = e.target.closest('.btn-stepper');
+    if (!btn) return;
+    const targetId = btn.dataset.stepper;
+    const dir = parseInt(btn.dataset.dir, 10);
+    const input = document.getElementById(targetId);
+    if (!input) return;
+    const min = parseInt(input.min, 10);
+    const max = parseInt(input.max, 10);
+    const newVal = (parseInt(input.value, 10) || 0) + dir;
+    input.value = Math.max(min, Math.min(max, newVal));
+    // 触发 input 事件以便 renderPlayerNameInputs 响应
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+
+  // 开始游戏按钮
+  btnStart.addEventListener('click', startNewGame);
+
+  // ==================== 计分逻辑 ====================
+
+  /** 检查并设置获胜者 */
+  function checkWinner() {
+    for (let i = 0; i < game.scores.length; i++) {
+      if (game.scores[i] >= game.target) {
+        game.winner = game.players[i];
+        return;
+      }
+    }
+    game.winner = null;
+  }
+
+  /** 提交当前回合：收集所有玩家的本轮输入，原子性地统一加分 */
+  function submitRound() {
+    if (game.winner !== null) return false; // 游戏已结束
+
+    const inputs = document.querySelectorAll('.round-input');
+    const changes = [];
+    let hasChange = false;
+
+    inputs.forEach(input => {
+      const val = parseInt(input.value, 10) || 0;
+      changes.push(val);
+      if (val !== 0) hasChange = true;
+    });
+
+    // 全为 0 的回合不提交
+    if (!hasChange) return false;
+
+    // 应用分数变更（原子操作）
+    for (let i = 0; i < changes.length; i++) {
+      game.scores[i] += changes[i];
+    }
+
+    game.rounds.push({ changes });
+
+    // 检查是否有人获胜
+    checkWinner();
+
+    // 持久化
+    persistGame();
+
+    // 重置所有输入框为 0
+    inputs.forEach(input => {
+      input.value = '0';
+      input.classList.remove('modified');
+    });
+
+    return true;
+  }
+
+  /** 撤销最新回合：恢复分数，返回被撤销的回合或 null */
+  function undoLastRound() {
+    if (game.rounds.length === 0) return null;
+
+    const round = game.rounds.pop();
+
+    // 反向应用分数变更
+    for (let i = 0; i < round.changes.length; i++) {
+      game.scores[i] -= round.changes[i];
+    }
+
+    // 重新检查获胜状态
+    if (game.winner !== null) {
+      const winnerIdx = game.players.indexOf(game.winner);
+      if (winnerIdx === -1 || game.scores[winnerIdx] < game.target) {
+        game.winner = null;
+      }
+    }
+
+    persistGame();
+    return round;
+  }
+
+  /** 将回合变更值回填到输入框（在 renderGameBoard 之后调用） */
+  function restoreRoundInputs(changes) {
+    const inputs = document.querySelectorAll('.round-input');
+    inputs.forEach((input, i) => {
+      if (i < changes.length) {
+        input.value = changes[i];
+        if (changes[i] !== 0) {
+          input.classList.add('modified');
+        } else {
+          input.classList.remove('modified');
+        }
+      }
+    });
+  }
+
+  /** 保存完整游戏状态到 localStorage */
+  function persistGame() {
+    saveState({
+      players: game.players,
+      scores: game.scores,
+      target: game.target,
+      rounds: game.rounds,
+      winner: game.winner,
+    });
+  }
+
+  // ==================== 渲染 ====================
+
+  // 骰子点数在 3×3 网格中的位置 [row, col]
+  const DICE_DOTS = {
+    1: [[2,2]],
+    2: [[1,3],[3,1]],
+    3: [[1,3],[2,2],[3,1]],
+    4: [[1,1],[1,3],[3,1],[3,3]],
+    5: [[1,1],[1,3],[2,2],[3,1],[3,3]],
+  };
+
+  let scoreAnimations = {}; // playerIndex -> timeout id，用于防止重复动画
+
+  function renderGameBoard() {
+    // 游戏信息栏
+    gameInfo.innerHTML = `
+      <div class="info-item">
+        <div class="info-label">目标分数</div>
+        <div class="info-value">${game.target}</div>
+      </div>
+      <div class="info-item">
+        <div class="info-label">回合数</div>
+        <div class="info-value round-count">${game.rounds.length}</div>
+      </div>
+      <div class="info-item">
+        <div class="info-label">玩家数</div>
+        <div class="info-value">${game.players.length}</div>
+      </div>
+    `;
+
+    // 玩家卡片
+    playersGrid.innerHTML = '';
+    const isLocked = game.winner !== null;
+
+    game.players.forEach((name, i) => {
+      const score = game.scores[i];
+      const isWinner = game.winner === name;
+      const remaining = Math.max(0, game.target - score);
+
+      const card = document.createElement('div');
+      card.className = 'player-card';
+      if (isWinner) card.classList.add('winner');
+      if (isLocked && !isWinner) card.classList.add('locked');
+      card.dataset.playerIndex = i;
+
+      card.innerHTML = `
+        <div class="player-name">${escapeHtml(name)}</div>
+        <div class="player-score" data-score-idx="${i}">${score}</div>
+        <div class="score-target-hint">
+          ${isWinner ? '🎉 已达标！' : `距目标还差 <strong>${remaining}</strong> 分`}
+        </div>
+        <div class="quick-actions">
+          ${[1,2,3,4,5].map(n => `
+            <button class="btn-dice" data-action="round-add" data-idx="${i}" data-amount="${n}"
+              title="+${n}" ${isLocked ? 'disabled' : ''}>
+              <span class="dice-face">
+                ${DICE_DOTS[n].map(([r, c]) => `<span class="dot" style="grid-row:${r};grid-column:${c}"></span>`).join('')}
+              </span>
+            </button>
+          `).join('')}
+        </div>
+        <div class="round-add-row">
+          <label class="round-label">本轮加分</label>
+          <div class="round-input-group">
+            <input type="number" class="round-input" data-idx="${i}"
+              value="0" min="-999" max="999" ${isLocked ? 'disabled' : ''}>
+            <button class="btn-reset-round" data-action="round-reset" data-idx="${i}"
+              ${isLocked ? 'disabled' : ''}>归零</button>
+          </div>
+        </div>
+      `;
+
+      playersGrid.appendChild(card);
+    });
+
+    // 提交回合按钮状态
+    btnSubmitRound.disabled = isLocked;
+
+    // 撤销按钮状态
+    btnUndo.disabled = game.rounds.lengthplayersGrid === 0;
+
+    // 回合记录表
+    if (game.rounds.length === 0) {
+      roundHistory.style.display = 'none';
+    } else {
+      roundHistory.style.display = '';
+      // 预计算每回合后的累计总分
+      const cumul = [];
+      const running = new Array(game.players.length).fill(0);
+      for (let r = 0; r < game.rounds.length; r++) {
+        const rd = game.rounds[r];
+        for (let i = 0; i < game.players.length; i++) {
+          running[i] += (i < rd.changes.length) ? rd.changes[i] : 0;
+        }
+        cumul.push([...running]);
+      }
+      // 找出最高分玩家（并列都显示皇冠）
+      const maxScore = Math.max(...game.scores);
+      // 进度环参数：r=8, 周长≈50.27
+      const RING_CIRC = 2 * Math.PI * 8;
+
+      let rh = '<h3>回合记录</h3><div class="round-table-wrap"><table class="round-table"><thead><tr><th class="col-round">回合</th>';
+      game.players.forEach((name, i) => {
+        const isTop = game.scores[i] === maxScore && maxScore > 0;
+        const ratio = Math.min(game.scores[i] / game.target, 1);
+        const offset = RING_CIRC * (1 - ratio);
+        rh += `<th>`;
+        // 皇冠占位：有则显示👑，无则用空占位保持纵向对齐
+        rh += `<span class="crown">${isTop ? '👑' : '&nbsp;'}</span>`;
+        rh += `${escapeHtml(name)}`;
+        rh += `<svg class="progress-ring" width="22" height="22" viewBox="0 0 20 20">
+          <circle class="ring-bg" cx="10" cy="10" r="8" stroke-width="2"/>
+          <circle class="ring-fill" cx="10" cy="10" r="8" stroke-width="2"
+            stroke-dasharray="${RING_CIRC.toFixed(2)}" stroke-dashoffset="${offset.toFixed(2)}"
+            transform="rotate(-90 10 10)"/>
+        </svg>`;
+        rh += `</th>`;
+      });
+      rh += '</tr></thead><tbody>';
+      for (let r = game.rounds.length - 1; r >= 0; r--) {
+        const round = game.rounds[r];
+        rh += `<tr><td class="col-round">${r + 1}</td>`;
+        for (let i = 0; i < game.players.length; i++) {
+          const total = cumul[r][i];
+          const change = (i < round.changes.length) ? round.changes[i] : 0;
+          let cls = change > 0 ? 'change-positive' : change < 0 ? 'change-negative' : 'change-zero';
+          const totalGreen = change === 0 ? ' green' : '';
+          rh += `<td><span class="cell-total${totalGreen}">${total}</span><span class="cell-change ${cls}">${change > 0 ? '+' : ''}${change}</span></td>`;
+        }
+        rh += '</tr>';
+      }
+      rh += '</tbody></table></div>';
+      roundHistory.innerHTML = rh;
+    }
+
+    // 显示/隐藏视图
+    setupScreen.style.display = 'none';
+    gameBoard.classList.add('active');
+    bottomBar.classList.add('active');
+
+    // 获胜弹窗
+    if (game.winner !== null) {
+      const winnerIdx = game.players.indexOf(game.winner);
+      winPlayerName.textContent = game.winner;
+      winPlayerScore.textContent = `${game.scores[winnerIdx]} 分`;
+      winOverlay.classList.add('active');
+    }
+  }
+
+  /** 为指定玩家的分数显示弹跳动画 */
+  function animateScore(playerIndex) {
+    // 清除该玩家之前的动画计时器，防止冲突
+    if (scoreAnimations[playerIndex]) {
+      clearTimeout(scoreAnimations[playerIndex]);
+    }
+    const scoreEl = document.querySelector(`[data-score-idx="${playerIndex}"]`);
+    if (!scoreEl) return;
+    scoreEl.classList.remove('bump');
+    void scoreEl.offsetWidth; // 强制回流，重新触发动画
+    scoreEl.classList.add('bump');
+    scoreAnimations[playerIndex] = setTimeout(() => {
+      scoreEl.classList.remove('bump');
+    }, 350);
+  }
+
+  function escapeHtml(str) {
+    const div = document.createElement('div');
+    div.textContent = str;
+    return div.innerHTML;
+  }
+
+  // ==================== 事件处理（委托模式，避免重复绑定） ====================
+
+  // 快速加分按钮：累加到本轮输入框
+  playersGrid.addEventListener('click', function (e) {
+    const btn = e.target.closest('button');
+    if (!btn || btn.disabled) return;
+
+    const action = btn.dataset.action;
+    const playerIndex = parseInt(btn.dataset.idx);
+
+    if (action === 'round-add') {
+      const amount = parseInt(btn.dataset.amount);
+      const input = document.querySelector(`.round-input[data-idx="${playerIndex}"]`);
+      if (!input) return;
+      const current = parseInt(input.value, 10) || 0;
+      const newVal = current + amount;
+      input.value = newVal;
+      // 更新 modified 样式
+      if (newVal !== 0) {
+        input.classList.add('modified');
+      } else {
+        input.classList.remove('modified');
+      }
+    }
+  });
+
+  // 归零按钮
+  playersGrid.addEventListener('click', function (e) {
+    const btn = e.target.closest('[data-action="round-reset"]');
+    if (!btn || btn.disabled) return;
+    const playerIndex = parseInt(btn.dataset.idx);
+    const input = document.querySelector(`.round-input[data-idx="${playerIndex}"]`);
+    if (input) {
+      input.value = '0';
+      input.classList.remove('modified');
+    }
+  });
+
+  // 本轮输入框：手动输入时更新 modified 样式
+  playersGrid.addEventListener('input', function (e) {
+    const input = e.target.closest('.round-input');
+    if (!input) return;
+    const val = parseInt(input.value, 10) || 0;
+    if (val !== 0) {
+      input.classList.add('modified');
+    } else {
+      input.classList.remove('modified');
+    }
+  });
+
+  // 本轮输入框：回车键触发提交回合
+  playersGrid.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter') return;
+    const input = e.target.closest('.round-input');
+    if (!input || input.disabled) return;
+    // 回车提交流程：先失焦当前输入框，再提交回合
+    input.blur();
+    doSubmitRound();
+  });
+
+  // 提交回合按钮
+  btnSubmitRound.addEventListener('click', function () {
+    doSubmitRound();
+  });
+
+  function doSubmitRound() {
+    const result = submitRound();
+    if (result) {
+      renderGameBoard();
+      // 动画显示所有有变化的玩家
+      game.rounds[game.rounds.length - 1].changes.forEach((change, i) => {
+        if (change !== 0) animateScore(i);
+      });
+    }
+  }
+
+  // 撤销按钮
+  btnUndo.addEventListener('click', function () {
+    const round = undoLastRound();
+    if (round !== null) {
+      winOverlay.classList.remove('active');
+      renderGameBoard();
+      restoreRoundInputs(round.changes);
+      round.changes.forEach((change, i) => {
+        if (change !== 0) animateScore(i);
+      });
+    }
+  });
+
+  // 新游戏按钮 -> 弹出确认框
+  btnNewGame.addEventListener('click', function () {
+    confirmOverlay.classList.add('active');
+  });
+
+  btnCancelNewGame.addEventListener('click', function () {
+    confirmOverlay.classList.remove('active');
+  });
+
+  btnConfirmNewGame.addEventListener('click', function () {
+    confirmOverlay.classList.remove('active');
+    winOverlay.classList.remove('active');
+    goToSetup();
+  });
+
+  // 胜利弹窗关闭
+  btnDismissWin.addEventListener('click', function () {
+    winOverlay.classList.remove('active');
+  });
+
+  // 存档恢复
+  btnRestoreSave.addEventListener('click', function () {
+    restoreOverlay.classList.remove('active');
+    restoreGame();
+  });
+
+  btnDiscardSave.addEventListener('click', function () {
+    restoreOverlay.classList.remove('active');
+    clearState();
+    // 保持在设置界面
+  });
+
+  // ==================== 游戏生命周期 ====================
+
+  function startNewGame() {
+    const count = parseInt(playerCountInput.value) || 2;
+    const clamped = Math.max(2, Math.min(10, count));
+    const target = parseInt(targetScoreInput.value) || 100;
+    const targets = Math.max(1, Math.min(9999, target));
+
+    playerCountInput.value = clamped;
+    targetScoreInput.value = targets;
+
+    // 读取玩家姓名
+    const nameInputs = document.querySelectorAll('.player-name-input');
+    const players = [];
+    for (let i = 0; i < clamped; i++) {
+      const name = nameInputs[i]?.value.trim() || `玩家${i + 1}`;
+      players.push(name);
+    }
+
+    // 初始化游戏状态
+    game = {
+      players,
+      scores: new Array(clamped).fill(0),
+      target: targets,
+      rounds: [],
+      winner: null,
+    };
+
+    clearState();
+    persistGame();
+    winOverlay.classList.remove('active');
+    renderSetupVisibility(false);
+    renderGameBoard();
+  }
+
+  function restoreGame() {
+    const saved = loadState();
+    if (!saved) return;
+
+    // 兼容旧存档格式：将 history 转换为 rounds
+    let rounds = saved.rounds || [];
+    if (!saved.rounds && saved.history && saved.history.length > 0) {
+      rounds = saved.history.map(h => {
+        const changes = new Array(saved.players.length).fill(0);
+        changes[h.playerIndex] = h.added;
+        return { changes };
+      });
+    }
+
+    game = {
+      players: saved.players,
+      scores: saved.scores,
+      target: saved.target,
+      rounds: rounds,
+      winner: saved.winner || null,
+    };
+
+    renderSetupVisibility(false);
+    renderGameBoard();
+  }
+
+  /** 返回设置界面，保留当前玩家数、姓名、目标分数 */
+  function goToSetup() {
+    // 清除存档，防止刷新时自动恢复
+    clearState();
+
+    // 预填当前游戏的设置
+    playerCountInput.value = game.players.length;
+    targetScoreInput.value = game.target;
+
+    // 重新生成玩家姓名输入框并填入当前姓名
+    renderPlayerNameInputs();
+    const nameInputs = document.querySelectorAll('.player-name-input');
+    game.players.forEach((name, i) => {
+      if (nameInputs[i]) {
+        nameInputs[i].value = name;
+      }
+    });
+
+    // 显示设置界面，隐藏游戏面板
+    setupScreen.style.display = '';
+    gameBoard.classList.remove('active');
+    bottomBar.classList.remove('active');
+    winOverlay.classList.remove('active');
+  }
+
+  function renderSetupVisibility(visible) {
+    setupScreen.style.display = visible ? '' : 'none';
+    if (!visible) {
+      gameBoard.classList.add('active');
+      bottomBar.classList.add('active');
+    } else {
+      gameBoard.classList.remove('active');
+      bottomBar.classList.remove('active');
+    }
+  }
+
+  // ==================== 初始化 ====================
+
+  function init() {
+    const saved = loadState();
+
+    if (saved && saved.players && saved.players.length > 0) {
+      // 有存档，询问是否恢复
+      restoreOverlay.classList.add('active');
+      // 设置界面保持可见作为背景
+    }
+    // 无存档，保持设置界面即可
+  }
+
+  // 设置界面按回车直接开始游戏
+  setupScreen.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && e.target.tagName === 'INPUT') {
+      e.preventDefault();
+      startNewGame();
+    }
+  });
+
+  // 全局快捷键：Ctrl+Z 撤销
+  document.addEventListener('keydown', function (e) {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'z') {
+      e.preventDefault();
+      if (game.rounds.length > 0) {
+        const round = undoLastRound();
+        if (round !== null) {
+          winOverlay.classList.remove('active');
+          renderGameBoard();
+          restoreRoundInputs(round.changes);
+          round.changes.forEach((change, i) => {
+            if (change !== 0) animateScore(i);
+          });
+        }
+      }
+    }
+  });
+
+  // 关闭所有弹窗（点击背景）
+  winOverlay.addEventListener('click', function (e) {
+    if (e.target === winOverlay) {
+      winOverlay.classList.remove('active');
+    }
+  });
+  confirmOverlay.addEventListener('click', function (e) {
+    if (e.target === confirmOverlay) {
+      confirmOverlay.classList.remove('active');
+    }
+  });
+
+  init();
+})();
+</script>
+</body>
+</html>
