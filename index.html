@@ -946,6 +946,14 @@ input:focus {
   playerCountInput.addEventListener('input', renderPlayerNameInputs);
   renderPlayerNameInputs();
 
+  /** 取消所有“待删除”标记：移除 deleting 类并把 ✕ 还原成原来的数字 */
+  function clearDeletingMarks() {
+    playerNameInputs.querySelectorAll('.index.deleting').forEach(el => {
+      el.classList.remove('deleting');
+      el.textContent = el.dataset.original || el.textContent;
+    });
+  }
+
   // 点击玩家标号：第一次变红叉，第二次删除该玩家
   playerNameInputs.addEventListener('click', function (e) {
     const indexEl = e.target.closest('.index');
@@ -964,14 +972,17 @@ input:focus {
       playerCountInput.value = Math.max(2, remaining.length);
     } else {
       // 第一次点击：标记为待删除（取消其他标记）
-      playerNameInputs.querySelectorAll('.index.deleting').forEach(el => {
-        el.classList.remove('deleting');
-        el.textContent = el.dataset.original || el.textContent;
-      });
+      clearDeletingMarks();
       indexEl.dataset.original = indexEl.textContent;
       indexEl.textContent = '✕';
       indexEl.classList.add('deleting');
     }
+  });
+
+  // 点击标号以外的任何地方：取消“待删除”状态（点击标号本身时由上面的逻辑处理）
+  document.addEventListener('click', function (e) {
+    if (e.target.closest('.index')) return;
+    clearDeletingMarks();
   });
 
   // Stepper 按钮：点击 − / + 修改数字
