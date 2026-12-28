@@ -1,0 +1,252 @@
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import { chromium } from 'playwright-core';
+
+const gameKey = 'scorekeeper_game_state';
+const settingsKey = 'scorekeeper_settings';
+const url = new URL('../index.html', import.meta.url).href;
+let browser;
+
+before(async () => {
+  browser = await chromium.launch({
+    channel: process.env.BROWSER_CHANNEL || (process.platform === 'win32' ? 'msedge' : 'chrome'),
+  });
+});
+after(async () => browser?.close());
+
+// 每个测试使用独立的浏览器上下文，不访问用户的存档。
+async function open(t) {
+  const page = await browser.newPage();
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.setDefaultTimeout(5000);
+  t.after(async () => {
+    await page.close();
+    assert.deepEqual(errors, []);
+  });
+  await page.goto(url);
+  return page;
+}
+
+const read = (page, key = gameKey) => page.evaluate(k => JSON.parse(localStorage.getItem(k)), key);
+const draft = page => page.locator('.round-input').evaluateAll(inputs => inputs.map(el => el.value));
+const scores = page => page.locator('.player-score').allTextContents();
+
+async function seed(page, value) {
+  const raw = typeof value === 'string' ? value : JSON.stringify(value);
+  await page.evaluate(([key, text]) => localStorage.setItem(key, text), [gameKey, raw]);
+  await page.reload();
+}
+
+async function start(page) {
+  await page.fill('#playerCount', '2');
+  await page.click('#btnStart');
+}
+
+async function restore(page) {
+  await page.reload();
+  await page.click('#btnRestoreSave');
+}
+
+test('开局、人数下限、设置独立保存、新游戏清除回合与草稿', async t => {
+  const page = await open(t);
+  const name = '小"明<&>';
+  await page.fill('#playerCount', '2');
+  await page.locator('.player-name-input').first().fill(name);
+  await page.fill('#targetScore', '66');
+  await page.locator('.index').first().dblclick();
+  await page.reload();
+  assert.equal(await page.locator('.player-name-input').count(), 2);
+  assert.equal(await page.locator('.player-name-input').first().inputValue(), name);
+  assert.equal(await page.inputValue('#targetScore'), '66');
+  assert.equal(await read(page), null);
+  await page.click('#btnStart');
+  assert.equal(await page.isDisabled('#btnUndo'), true);
+  assert.deepEqual(await scores(page), ['0', '0']);
+  await page.fill('.round-input', '4');
+  await page.click('#btnSubmitRound');
+  await page.fill('.round-input', '-');
+  await page.click('#btnNewGame');
+  await page.click('#btnConfirmNewGame');
+  assert.equal(await read(page), null);
+  assert.deepEqual(await read(page, settingsKey), { version: 1, names: [name, '玩家2'], target: 66 });
+  await page.reload();
+  await page.click('#btnStart');
+  assert.deepEqual((await read(page)).rounds, []);
+  assert.deepEqual(await draft(page), ['0', '0']);
+});
+
+test('全零回合、非法输入、骰子越界、归零与整数边界', async t => {
+  const page = await open(t);
+  await start(page);
+  await page.click('#btnSubmitRound');
+  assert.deepEqual((await read(page)).rounds, []);
+  const inputs = page.locator('.round-input');
+  await inputs.first().fill('2');
+  for (const raw of ['', '-', '3.5', '1e2', '1000', '-1000']) {
+    await inputs.last().fill(raw);
+    await page.click('#btnSubmitRound');
+    assert.deepEqual((await read(page)).draft, ['2', raw]);
+    assert.deepEqual(await scores(page), ['0', '0']);
+  }
+  await inputs.first().fill('998');
+  await page.click('[data-amount="5"]');
+  assert.equal(await inputs.first().inputValue(), '998');
+  await page.click('.btn-reset-round');
+  assert.equal((await read(page)).draft[0], '0');
+  await inputs.first().fill('+999');
+  await inputs.last().fill('-999');
+  await inputs.last().press('Enter');
+  assert.deepEqual(await scores(page), ['999', '-999']);
+  assert.deepEqual((await read(page)).draft, ['0', '0']);
+});
+
+test('同名玩家、共同获胜、撤销后修改重提和结算恢复', async t => {
+  const page = await open(t);
+  for (const input of await page.locator('.player-name-input').all()) await input.fill('同名');
+  await page.click('#btnStart');
+  const inputs = page.locator('.round-input');
+  await inputs.first().fill('50');
+  await inputs.nth(1).fill('49');
+  await inputs.last().fill('55');
+  await page.click('#btnSubmitRound');
+  assert.deepEqual(await page.locator('.overlay-score').allTextContents(), ['50 分', '55 分']);
+  assert.equal(await page.locator('.winner').count(), 2);
+  assert.equal(await inputs.nth(1).isDisabled(), true);
+  await page.keyboard.press('Control+z');
+  assert.equal((await read(page)).rounds.length, 1);
+  await page.click('#btnDismissWin');
+  await page.click('#btnUndo');
+  assert.deepEqual((await read(page)).draft, ['50', '49', '55']);
+  await restore(page);
+  assert.deepEqual(await draft(page), ['50', '49', '55']);
+  assert.deepEqual(await scores(page), ['0', '0', '0']);
+  await inputs.last().fill('50');
+  await page.click('#btnSubmitRound');
+  assert.deepEqual(await page.locator('.overlay-score').allTextContents(), ['50 分', '50 分']);
+  await restore(page);
+  assert.equal(await page.isVisible('#winOverlay'), false);
+  assert.equal(await page.locator('.winner').count(), 2);
+  assert.equal(await page.isDisabled('#btnSubmitRound'), true);
+});
+
+test('刷新恢复有效与无效草稿，取消撤销保留输入', async t => {
+  const page = await open(t);
+  await start(page);
+  await page.click('[data-amount="5"]');
+  await page.click('#btnSubmitRound');
+  await page.click('[data-amount="3"]');
+  await page.locator('.round-input').last().fill('-');
+  await restore(page);
+  assert.deepEqual(await scores(page), ['5', '0']);
+  assert.deepEqual(await draft(page), ['3', '-']);
+  assert.equal(await page.locator('.round-input:invalid').count(), 1);
+  page.once('dialog', dialog => dialog.dismiss());
+  await page.click('#btnUndo');
+  assert.deepEqual(await draft(page), ['3', '-']);
+  page.once('dialog', dialog => dialog.accept());
+  await page.keyboard.press('Control+z');
+  assert.deepEqual((await read(page)).draft, ['5', '0']);
+  assert.deepEqual(await scores(page), ['0', '0']);
+});
+
+test('旧 history、字符串玩家和 M0 存档迁移，丢弃旧分数及胜者缓存', async t => {
+  const page = await open(t);
+  const players = [{ id: 7, name: '甲' }, { id: 9, name: '乙' }];
+  const rounds = [{ changes: [0, 6] }, { changes: [-2, 0] }];
+  const history = [{ playerIndex: 1, added: 6 }, { playerIndex: 0, added: -2 }];
+  for (const old of [{ history }, { rounds }, { rounds, players }]) {
+    await seed(page, { target: 50, players: ['甲', '乙'], scores: [99, 0], winner: '甲', ...old });
+    await page.click('#btnRestoreSave');
+    assert.deepEqual(await scores(page), ['-2', '6']);
+    const saved = await read(page);
+    assert.deepEqual(saved, {
+      version: 1, target: 50, rounds, draft: ['0', '0'],
+      players: old.players || [{ id: 1, name: '甲' }, { id: 2, name: '乙' }],
+    });
+    await restore(page);
+    assert.deepEqual(await scores(page), ['-2', '6']);
+    assert.equal(await page.isDisabled('#btnSubmitRound'), false);
+    await page.click('#btnUndo');
+    assert.deepEqual(await scores(page), ['0', '6']);
+  }
+});
+
+test('损坏或未来版本的存档不会静默覆盖', async t => {
+  const page = await open(t);
+  const player = { id: 1, name: '甲' };
+  const base = { version: 1, players: [player, { id: 2, name: '乙' }], target: 50, rounds: [], draft: ['0', '0'] };
+  for (const data of [
+    '{', { ...base, version: 2 }, { ...base, target: 0 }, { ...base, players: [player, player] },
+    { ...base, draft: ['0'] }, { ...base, draft: [0, 0] },
+    { ...base, rounds: [{ changes: [0] }] }, { ...base, rounds: [{ changes: [1, 1000] }] },
+    { ...base, rounds: [{ changes: [50, 0] }, { changes: [1, 1] }] },
+    { target: 50, players: ['甲', '乙'], history: [{ playerIndex: 2, added: 1 }] },
+  ]) {
+    await seed(page, data);
+    assert.match(await page.textContent('#saveWarning'), /损坏/);
+    assert.equal(await page.isVisible('#restoreOverlay'), false);
+    page.once('dialog', dialog => dialog.dismiss());
+    await page.click('#btnStart');
+    assert.equal(await page.evaluate(k => localStorage.getItem(k), gameKey),
+      typeof data === 'string' ? data : JSON.stringify(data));
+  }
+});
+
+test('放弃旧存档时保留独立的玩家与目标设置', async t => {
+  const page = await open(t);
+  await page.fill('#targetScore', '67');
+  await page.locator('.player-name-input').first().fill('新玩家');
+  const settings = await read(page, settingsKey);
+  await seed(page, { players: ['甲', '乙'], target: 88, rounds: [{ changes: [3, 1] }] });
+  await page.click('#btnDiscardSave');
+  assert.equal(await read(page), null);
+  assert.deepEqual(await read(page, settingsKey), settings);
+  await page.reload();
+  assert.equal(await page.locator('.player-name-input').first().inputValue(), '新玩家');
+  assert.equal(await page.inputValue('#targetScore'), '67');
+  assert.equal(await page.isVisible('#restoreOverlay'), false);
+});
+
+test('浏览器禁止本地存储时仍能开局、计分和撤销', async t => {
+  const page = await open(t);
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', {
+      get() { throw new DOMException('blocked', 'SecurityError'); },
+    });
+  });
+  await page.reload();
+  assert.match(await page.textContent('#saveWarning'), /无法读取/);
+  assert.match(await page.textContent('#settingsWarning'), /无法读取/);
+  page.once('dialog', dialog => dialog.accept());
+  await start(page);
+  await page.click('[data-amount="2"]');
+  await page.click('#btnSubmitRound');
+  assert.match(await page.textContent('#saveWarning'), /保存失败/);
+  assert.deepEqual(await scores(page), ['2', '0']);
+  await page.click('#btnUndo');
+  assert.deepEqual(await draft(page), ['2', '0']);
+  await page.click('#btnNewGame');
+  await page.click('#btnConfirmNewGame');
+  assert.match(await page.textContent('#saveWarning'), /无法清除/);
+});
+
+test('模拟存储写入失败，提示用户并保留内存中的计分，写入恢复后补存', async t => {
+  const page = await open(t);
+  await start(page);
+  await page.evaluate(() => {
+    window.originalSetItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); };
+  });
+  await page.fill('.round-input', '7');
+  await page.click('#btnSubmitRound');
+  assert.deepEqual(await scores(page), ['7', '0']);
+  assert.match(await page.textContent('#saveWarning'), /保存失败/);
+  assert.deepEqual((await read(page)).rounds, []);
+  await page.evaluate(() => { Storage.prototype.setItem = window.originalSetItem; });
+  await page.fill('.round-input', '8');
+  assert.equal(await page.textContent('#saveWarning'), '');
+  await restore(page);
+  assert.deepEqual(await scores(page), ['7', '0']);
+  assert.deepEqual(await draft(page), ['8', '0']);
+});

@@ -765,6 +765,18 @@ input:focus {
   color: var(--success);
 }
 
+.storage-warnings {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+.storage-warning:not(:empty) {
+  margin: 8px 0;
+  padding: 10px 14px;
+  background: var(--danger-light);
+  color: var(--danger);
+  border-radius: 8px;
+}
 .round-input:invalid { border-color: var(--danger); }
 #winResults { max-height: 50vh; overflow-y: auto; overflow-wrap: anywhere; }
 </style>
@@ -776,6 +788,11 @@ input:focus {
   <div class="header">
     <h1>DryDengEye-2</h1>
     <p class="subtitle">纯前端 · 支持撤销 · 自动保存</p>
+  </div>
+
+  <div class="storage-warnings">
+    <div id="saveWarning" class="storage-warning" role="alert"></div>
+    <div id="settingsWarning" class="storage-warning" role="alert"></div>
   </div>
 
   <!-- Setup Screen -->
@@ -857,45 +874,154 @@ input:focus {
 (function () {
   'use strict';
 
-  // ==================== localStorage 工具 ====================
+  // ==================== 计分模型（不依赖 DOM 或存储） ====================
+  /**
+   * @typedef {{ id: number, name: string }} Player
+   * @typedef {{ changes: number[] }} Round
+   * @typedef {{ players: Player[], target: number, rounds: Round[], draft: string[] }} Game
+   * @typedef {{ names: string[], target: number }} Settings
+   */
+
+  /** @param {Settings} settings @returns {Game} */
+  function createGame({ names, target }) {
+    const players = names.map((name, i) => ({ id: i + 1, name: name.trim() || '玩家' + (i + 1) }));
+    return { players, target, rounds: [], draft: players.map(() => '0') };
+  }
+
+  /** @param {string} raw */
+  function parseRoundScore(raw) {
+    if (!/^[+-]?\d+$/.test(raw)) return null;
+    const value = Number(raw);
+    return Math.abs(value) <= 999 ? value : null;
+  }
+
+  /** @param {Game} state */
+  function standings({ players, rounds, target }) {
+    let scores = players.map(() => 0);
+    const cumul = rounds.map(({ changes }) => {
+      scores = scores.map((score, i) => score + changes[i]);
+      return scores;
+    });
+    const winners = players.filter((_, i) => scores[i] >= target);
+    return { scores, cumul, winners };
+  }
+
+  /** @param {Game} state @returns {Game | null} */
+  function submitRound(state) {
+    if (standings(state).winners.length) return null;
+    const changes = [];
+    for (const raw of state.draft) {
+      const value = parseRoundScore(raw);
+      if (value === null) return null;
+      changes.push(value);
+    }
+    if (changes.every(value => value === 0)) return null;
+    return {
+      ...state,
+      rounds: [...state.rounds, { changes }],
+      draft: state.players.map(() => '0'),
+    };
+  }
+
+  /** @param {Game} state @returns {Game | null} */
+  function undoLastRound(state) {
+    const last = state.rounds.at(-1);
+    if (!last) return null;
+    return { ...state, rounds: state.rounds.slice(0, -1), draft: last.changes.map(String) };
+  }
+
+  // ==================== 存档校验与迁移 ====================
   const STORAGE_KEY = 'scorekeeper_game_state';
+  const SETTINGS_KEY = 'scorekeeper_settings';
+  const VERSION = 1;
 
-  function saveState(state) {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch (e) {
-      // 存储满或隐私模式，静默失败
-      console.warn('无法保存游戏状态:', e.message);
+  /** @param {unknown} value @returns {asserts value} */
+  function check(value) {
+    if (!value) throw new Error('数据格式错误');
+  }
+
+  /** @param {unknown} value @returns {asserts value is Record<string, unknown>} */
+  function checkObject(value) {
+    check(value && typeof value === 'object' && !Array.isArray(value));
+  }
+
+  /** @param {unknown} value @returns {asserts value is number} */
+  function checkTarget(value) {
+    check(typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 9999);
+  }
+
+  /** @param {unknown} name @returns {name is string} */
+  function isName(name) {
+    return typeof name === 'string' && name.length <= 20 && !/[\r\n]/.test(name);
+  }
+
+  /** @param {unknown} data @returns {Settings} */
+  function decodeSettings(data) {
+    checkObject(data);
+    const { version, target, names } = data;
+    check(version === VERSION);
+    checkTarget(target);
+    check(Array.isArray(names) && names.length >= 2 && names.length <= 10 && names.every(isName));
+    return { names, target };
+  }
+
+  /** @param {unknown} data @returns {Game} */
+  function decodeGame(data) {
+    checkObject(data);
+    const legacy = data.version === undefined;
+    check(legacy || data.version === VERSION);
+    const { target } = data;
+    checkTarget(target);
+    check(Array.isArray(data.players) && data.players.length >= 2 && data.players.length <= 10);
+    const players = data.players.map((entry, i) => {
+      const player = legacy && typeof entry === 'string' ? { id: i + 1, name: entry } : entry;
+      checkObject(player);
+      const { id, name } = player;
+      check(typeof id === 'number' && Number.isSafeInteger(id) && id > 0);
+      check(isName(name) && name.trim());
+      return { id, name };
+    });
+    const count = players.length;
+    check(new Set(players.map(p => p.id)).size === count);
+
+    // 旧 history 每次只记录一位玩家的变化。忽略旧 scores 和 winner 缓存。
+    let records = data.rounds;
+    if (legacy && records === undefined && Array.isArray(data.history)) {
+      records = data.history.map(item => {
+        checkObject(item);
+        const { playerIndex, added } = item;
+        check(typeof playerIndex === 'number' && Number.isInteger(playerIndex) &&
+          playerIndex >= 0 && playerIndex < count);
+        return { changes: players.map((_, i) => i === playerIndex ? added : 0) };
+      });
     }
+    check(Array.isArray(records));
+    const rounds = records.map(record => {
+      checkObject(record);
+      const { changes } = record;
+      check(Array.isArray(changes) && changes.length === count &&
+        changes.every(n => Number.isInteger(n) && Math.abs(n) <= 999) &&
+        changes.some(n => n !== 0));
+      return { changes };
+    });
+    // 草稿必须保留输入原文，包括空串、单独的负号和暂时无效的内容。
+    const draft = legacy && data.draft === undefined ? players.map(() => '0') : data.draft;
+    check(Array.isArray(draft) && draft.length === count &&
+      draft.every(raw => typeof raw === 'string' && !/[\r\n]/.test(raw)));
+    const state = { players, target, rounds, draft };
+    const { cumul } = standings(state);
+    // 已达标的游戏不能再有后续回合。
+    check(!cumul.some((row, i) => i < rounds.length - 1 && row.some(score => score >= target)));
+    return state;
   }
-
-  function loadState() {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      return raw ? JSON.parse(raw) : null;
-    } catch (e) {
-      console.warn('无法读取游戏状态:', e.message);
-      return null;
-    }
-  }
-
-  function clearState() {
-    try {
-      localStorage.removeItem(STORAGE_KEY);
-    } catch (e) { /* 静默 */ }
-  }
-
-  // ==================== 游戏状态 ====================
-  const DEFAULT_TARGET = Number(document.getElementById('targetScore').defaultValue);
-  let game = {
-    players: [],       // { id: number, name: string }[]
-    scores: [],        // number[]
-    target: DEFAULT_TARGET,       // number
-    rounds: [],        // { changes: number[] }[] — 每回合各玩家的分数变化
-  };
 
   // ==================== DOM 引用 ====================
-  const $ = (sel) => document.querySelector(sel);
+  /** @param {string} selector */
+  function $(selector) {
+    const el = document.querySelector(selector);
+    if (!(el instanceof HTMLElement)) throw new Error('缺少元素 ' + selector);
+    return el;
+  }
   const setupScreen = $('#setupScreen');
   const gameBoard = $('#gameBoard');
   const bottomBar = $('#bottomBar');
@@ -903,9 +1029,9 @@ input:focus {
   const gameInfo = $('#gameInfo');
   const playerNameInputs = $('#playerNameInputs');
   const btnStart = $('#btnStart');
-  const btnUndo = $('#btnUndo');
+  const btnUndo = /** @type {HTMLButtonElement} */ ($('#btnUndo'));
   const btnNewGame = $('#btnNewGame');
-  const btnSubmitRound = $('#btnSubmitRound');
+  const btnSubmitRound = /** @type {HTMLButtonElement} */ ($('#btnSubmitRound'));
   const roundHistory = $('#roundHistory');
   const winOverlay = $('#winOverlay');
   const winResults = $('#winResults');
@@ -916,8 +1042,92 @@ input:focus {
   const restoreOverlay = $('#restoreOverlay');
   const btnDiscardSave = $('#btnDiscardSave');
   const btnRestoreSave = $('#btnRestoreSave');
-  const playerCountInput = $('#playerCount');
-  const targetScoreInput = $('#targetScore');
+  const playerCountInput = /** @type {HTMLInputElement} */ ($('#playerCount'));
+  const targetScoreInput = /** @type {HTMLInputElement} */ ($('#targetScore'));
+
+  const DEFAULT_TARGET = Number(targetScoreInput.defaultValue);
+
+  // ==================== 本地存储 ====================
+  const saveWarning = $('#saveWarning');
+  const settingsWarning = $('#settingsWarning');
+
+  /** @param {string} key */
+  function warningFor(key) {
+    return key === STORAGE_KEY ? saveWarning : settingsWarning;
+  }
+
+  /**
+   * @template T
+   * @param {string} key
+   * @param {(data: unknown) => T} decode
+   */
+  function readSaved(key, decode) {
+    const label = key === STORAGE_KEY ? '游戏存档' : '设置';
+    let raw;
+    try {
+      raw = localStorage.getItem(key);
+    } catch {
+      warningFor(key).textContent = '无法读取' + label + '，请检查浏览器的本地存储权限。';
+      return null;
+    }
+    if (raw === null) return null;
+    try {
+      return decode(JSON.parse(raw));
+    } catch {
+      warningFor(key).textContent = label + '损坏或版本不受支持，未能恢复。';
+      return null;
+    }
+  }
+
+  /** @param {string} key @param {Game | Settings | null} value */
+  function writeSaved(key, value) {
+    const warning = warningFor(key);
+    try {
+      if (value === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, JSON.stringify({ version: VERSION, ...value }));
+      warning.textContent = '';
+    } catch {
+      warning.textContent = value === null
+        ? '无法清除旧存档，刷新后仍可能出现上次游戏。'
+        : (key === STORAGE_KEY ? '游戏进度和草稿' : '设置') + '保存失败，刷新后可能丢失。请检查存储空间和权限。';
+    }
+  }
+
+  /** @type {Game} */
+  let game;
+  /** @type {Game | null} */
+  let pendingGame = null;
+
+  /** @param {Game} state */
+  function applyGame(state) {
+    game = state;
+    writeSaved(STORAGE_KEY, game);
+    return renderGameBoard();
+  }
+
+  /** @returns {Settings} */
+  function readSetup() {
+    const target = targetScoreInput.valueAsNumber;
+    const names = Array.from(playerNameInputs.querySelectorAll('input'), input => input.value);
+    return {
+      names,
+      target: Number.isInteger(target) ? Math.max(1, Math.min(9999, target)) : DEFAULT_TARGET,
+    };
+  }
+
+  /** @param {Settings} settings */
+  function fillSetup({ names, target }) {
+    playerCountInput.value = String(names.length);
+    targetScoreInput.value = String(target);
+    renderPlayerNameInputs();
+    playerNameInputs.querySelectorAll('input').forEach((input, i) => {
+      input.value = names[i];
+    });
+  }
+
+  function saveSetup() {
+    writeSaved(SETTINGS_KEY, readSetup());
+  }
 
   // ==================== 动态生成玩家姓名输入框 ====================
   function renderPlayerNameInputs() {
@@ -925,10 +1135,10 @@ input:focus {
     const clamped = Number.isInteger(count)
       ? Math.max(Number(playerCountInput.min), Math.min(Number(playerCountInput.max), count))
       : playerNameInputs.childElementCount || Number(playerCountInput.min);
-    playerCountInput.value = clamped;
+    playerCountInput.value = String(clamped);
 
     // 读取现有姓名，以便增减时保留
-    const existingInputs = playerNameInputs.querySelectorAll('.player-name-input');
+    const existingInputs = playerNameInputs.querySelectorAll('input');
     const existingNames = Array.from(existingInputs).map(inp => inp.value);
 
     playerNameInputs.innerHTML = '';
@@ -937,7 +1147,7 @@ input:focus {
       row.className = 'player-name-row';
       const index = document.createElement('span');
       index.className = 'index';
-      index.textContent = i + 1;
+      index.textContent = String(i + 1);
       const input = document.createElement('input');
       input.type = 'text';
       input.className = 'player-name-input';
@@ -953,32 +1163,38 @@ input:focus {
     // 暂时清空或输入 10 的首位时保留姓名。
     if (playerCountInput.value && playerCountInput.validity.valid) renderPlayerNameInputs();
   });
-  playerCountInput.addEventListener('change', renderPlayerNameInputs);
-  renderPlayerNameInputs();
+  playerCountInput.addEventListener('change', () => {
+    // 有效人数已在 input 时同步，失焦时重建列表会移除即将获得焦点的姓名框。
+    if (playerCountInput.valueAsNumber === playerNameInputs.childElementCount) return;
+    renderPlayerNameInputs();
+    saveSetup();
+  });
+  setupScreen.addEventListener('input', saveSetup);
 
   /** 取消所有“待删除”标记：移除 deleting 类并把 ✕ 还原成原来的数字 */
   function clearDeletingMarks() {
-    playerNameInputs.querySelectorAll('.index.deleting').forEach(el => {
+    playerNameInputs.querySelectorAll('span.deleting').forEach(el => {
       el.classList.remove('deleting');
-      el.textContent = el.dataset.original || el.textContent;
+      el.textContent = el.getAttribute('data-original') || el.textContent;
     });
   }
 
   // 点击玩家标号：第一次变红叉，第二次删除该玩家
   playerNameInputs.addEventListener('click', function (e) {
-    const indexEl = e.target.closest('.index');
+    if (!(e.target instanceof Element)) return;
+    const indexEl = e.target.closest('span');
     if (!indexEl || playerNameInputs.childElementCount <= Number(playerCountInput.min)) return;
 
     if (indexEl.classList.contains('deleting')) {
       // 第二次点击：删除该玩家
-      const row = indexEl.closest('.player-name-row');
-      row.remove();
-      playerCountInput.value = playerNameInputs.childElementCount;
+      indexEl.closest('.player-name-row')?.remove();
+      playerCountInput.value = String(playerNameInputs.childElementCount);
       renderPlayerNameInputs();
+      saveSetup();
     } else {
       // 第一次点击：标记为待删除（取消其他标记）
       clearDeletingMarks();
-      indexEl.dataset.original = indexEl.textContent;
+      indexEl.dataset.original = indexEl.textContent || '';
       indexEl.textContent = '✕';
       indexEl.classList.add('deleting');
     }
@@ -986,22 +1202,18 @@ input:focus {
 
   // 点击标号以外的任何地方：取消“待删除”状态（点击标号本身时由上面的逻辑处理）
   document.addEventListener('click', function (e) {
-    if (e.target.closest('.index')) return;
+    if (e.target instanceof Element && e.target.closest('.index')) return;
     clearDeletingMarks();
   });
 
   // Stepper 按钮：点击 − / + 修改数字
   setupScreen.addEventListener('click', function (e) {
-    const btn = e.target.closest('.btn-stepper');
-    if (!btn) return;
-    const targetId = btn.dataset.stepper;
-    const dir = parseInt(btn.dataset.dir, 10);
-    const input = document.getElementById(targetId);
-    if (!input) return;
-    const min = parseInt(input.min, 10);
-    const max = parseInt(input.max, 10);
-    const newVal = (parseInt(input.value, 10) || 0) + dir;
-    input.value = Math.max(min, Math.min(max, newVal));
+    if (!(e.target instanceof Element)) return;
+    const btn = e.target.closest('button');
+    if (!btn?.dataset.stepper) return;
+    const input = btn.dataset.stepper === 'playerCount' ? playerCountInput : targetScoreInput;
+    const newVal = (input.valueAsNumber || 0) + Number(btn.dataset.dir);
+    input.value = String(Math.max(Number(input.min), Math.min(Number(input.max), newVal)));
     // 触发 input 事件以便 renderPlayerNameInputs 响应
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
@@ -1009,91 +1221,10 @@ input:focus {
   // 开始游戏按钮
   btnStart.addEventListener('click', startNewGame);
 
-  // ==================== 计分逻辑 ====================
-
-  function getWinners() {
-    return game.players.filter((player, i) => game.scores[i] >= game.target);
-  }
-
-  function parseRoundScore(raw) {
-    if (!/^[+-]?\d+$/.test(raw)) return null;
-    const value = Number(raw);
-    return Math.abs(value) <= 999 ? value : null;
-  }
-
-  function validateScore(input) {
-    const value = parseRoundScore(input.value);
-    input.setCustomValidity(value === null ? '请输入 -999 到 999 之间的整数' : '');
-    input.classList.toggle('modified', value !== 0);
-    return value;
-  }
-
-  function submitRound() {
-    if (getWinners().length) return false;
-    const inputs = [...playersGrid.querySelectorAll('.round-input')];
-    const changes = inputs.map(validateScore);
-    const invalid = changes.indexOf(null);
-    if (invalid !== -1) {
-      inputs[invalid].reportValidity();
-      return false;
-    }
-    if (changes.every(value => value === 0)) return false;
-
-    // 应用分数变更（原子操作）
-    for (let i = 0; i < changes.length; i++) {
-      game.scores[i] += changes[i];
-    }
-
-    game.rounds.push({ changes });
-
-    persistGame();
-
-    return true;
-  }
-
-  /** 撤销最新回合：恢复分数，返回被撤销的回合或 null */
-  function undoLastRound() {
-    if (game.rounds.length === 0) return null;
-
-    const round = game.rounds.pop();
-
-    // 反向应用分数变更
-    for (let i = 0; i < round.changes.length; i++) {
-      game.scores[i] -= round.changes[i];
-    }
-
-    persistGame();
-    return round;
-  }
-
-  /** 将回合变更值回填到输入框（在 renderGameBoard 之后调用） */
-  function restoreRoundInputs(changes) {
-    const inputs = document.querySelectorAll('.round-input');
-    inputs.forEach((input, i) => {
-      if (i < changes.length) {
-        input.value = changes[i];
-        if (changes[i] !== 0) {
-          input.classList.add('modified');
-        } else {
-          input.classList.remove('modified');
-        }
-      }
-    });
-  }
-
-  /** 保存完整游戏状态到 localStorage */
-  function persistGame() {
-    saveState({
-      players: game.players,
-      scores: game.scores,
-      target: game.target,
-      rounds: game.rounds,
-    });
-  }
-
   // ==================== 渲染 ====================
 
   // 骰子点数在 3×3 网格中的位置 [row, col]
+  /** @type {Record<number, number[][]>} */
   const DICE_DOTS = {
     1: [[2,2]],
     2: [[1,3],[3,1]],
@@ -1102,9 +1233,12 @@ input:focus {
     5: [[1,1],[1,3],[2,2],[3,1],[3,3]],
   };
 
-  let scoreAnimations = {}; // playerIndex -> timeout id，用于防止重复动画
+  /** @type {Record<number, number>} */
+  const scoreAnimations = {}; // playerIndex -> timeout id，用于防止重复动画
 
   function renderGameBoard() {
+    const result = standings(game);
+    const { scores, cumul, winners } = result;
     // 游戏信息栏
     gameInfo.innerHTML = `
       <div class="info-item">
@@ -1123,11 +1257,11 @@ input:focus {
 
     // 玩家卡片
     playersGrid.innerHTML = '';
-    const winnerIds = new Set(getWinners().map(player => player.id));
+    const winnerIds = new Set(winners.map(player => player.id));
     const isLocked = winnerIds.size > 0;
 
     game.players.forEach(({ id, name }, i) => {
-      const score = game.scores[i];
+      const score = scores[i];
       const isWinner = winnerIds.has(id);
       const remaining = Math.max(0, game.target - score);
 
@@ -1135,7 +1269,7 @@ input:focus {
       card.className = 'player-card';
       if (isWinner) card.classList.add('winner');
       if (isLocked && !isWinner) card.classList.add('locked');
-      card.dataset.playerIndex = i;
+      card.dataset.playerIndex = String(i);
 
       card.innerHTML = `
         <div class="player-name">${escapeHtml(name)}</div>
@@ -1164,6 +1298,11 @@ input:focus {
         </div>
       `;
 
+      const input = card.querySelector('input');
+      if (input) {
+        input.value = game.draft[i];
+        validateScore(input);
+      }
       playersGrid.appendChild(card);
     });
 
@@ -1178,25 +1317,15 @@ input:focus {
       roundHistory.style.display = 'none';
     } else {
       roundHistory.style.display = '';
-      // 预计算每回合后的累计总分
-      const cumul = [];
-      const running = new Array(game.players.length).fill(0);
-      for (let r = 0; r < game.rounds.length; r++) {
-        const rd = game.rounds[r];
-        for (let i = 0; i < game.players.length; i++) {
-          running[i] += (i < rd.changes.length) ? rd.changes[i] : 0;
-        }
-        cumul.push([...running]);
-      }
       // 找出最高分玩家（并列都显示皇冠）
-      const maxScore = Math.max(...game.scores);
+      const maxScore = Math.max(...scores);
       // 进度环参数：r=8, 周长≈50.27
       const RING_CIRC = 2 * Math.PI * 8;
 
       let rh = '<h3>回合记录</h3><div class="round-table-wrap"><table class="round-table"><thead><tr><th class="col-round">回合</th>';
       game.players.forEach(({ name }, i) => {
-        const isTop = game.scores[i] === maxScore && maxScore > 0;
-        const ratio = Math.max(0, Math.min(game.scores[i] / game.target, 1));
+        const isTop = scores[i] === maxScore && maxScore > 0;
+        const ratio = Math.max(0, Math.min(scores[i] / game.target, 1));
         const offset = RING_CIRC * (1 - ratio);
         rh += `<th>`;
         // 皇冠占位：有则显示👑，无则用空占位保持纵向对齐
@@ -1216,7 +1345,7 @@ input:focus {
         rh += `<tr><td class="col-round">${r + 1}</td>`;
         for (let i = 0; i < game.players.length; i++) {
           const total = cumul[r][i];
-          const change = (i < round.changes.length) ? round.changes[i] : 0;
+          const change = round.changes[i];
           let cls = change > 0 ? 'change-positive' : change < 0 ? 'change-negative' : 'change-zero';
           const totalGreen = change === 0 ? ' green' : '';
           rh += `<td><span class="cell-total${totalGreen}">${total}</span><span class="cell-change ${cls}">${change > 0 ? '+' : ''}${change}</span></td>`;
@@ -1231,9 +1360,11 @@ input:focus {
     setupScreen.style.display = 'none';
     gameBoard.classList.add('active');
     bottomBar.classList.add('active');
+    return result;
   }
 
-  function showWinOverlay(winners) {
+  /** @param {Player[]} winners @param {number[]} scores */
+  function showWinOverlay(winners, scores) {
     winResults.replaceChildren();
     for (const player of winners) {
       const i = game.players.indexOf(player);
@@ -1242,20 +1373,20 @@ input:focus {
       name.textContent = (i + 1) + '. ' + player.name;
       const score = document.createElement('div');
       score.className = 'overlay-score';
-      score.textContent = game.scores[i] + ' 分';
+      score.textContent = scores[i] + ' 分';
       winResults.append(name, score);
     }
     winOverlay.classList.add('active');
   }
 
-  /** 为指定玩家的分数显示弹跳动画 */
+  /** @param {number} playerIndex */
   function animateScore(playerIndex) {
     // 清除该玩家之前的动画计时器，防止冲突
     if (scoreAnimations[playerIndex]) {
       clearTimeout(scoreAnimations[playerIndex]);
     }
     const scoreEl = document.querySelector(`[data-score-idx="${playerIndex}"]`);
-    if (!scoreEl) return;
+    if (!(scoreEl instanceof HTMLElement)) return;
     scoreEl.classList.remove('bump');
     void scoreEl.offsetWidth; // 强制回流，重新触发动画
     scoreEl.classList.add('bump');
@@ -1264,6 +1395,7 @@ input:focus {
     }, 350);
   }
 
+  /** @param {string} str */
   function escapeHtml(str) {
     const div = document.createElement('div');
     div.textContent = str;
@@ -1272,79 +1404,71 @@ input:focus {
 
   // ==================== 事件处理（委托模式，避免重复绑定） ====================
 
-  // 快速加分按钮：累加到本轮输入框
+  /** @param {HTMLInputElement} input */
+  function validateScore(input) {
+    const value = parseRoundScore(input.value);
+    input.setCustomValidity(value === null ? '请输入 -999 到 999 之间的整数' : '');
+    input.classList.toggle('modified', value !== 0);
+  }
+
+  /** @param {HTMLInputElement} input */
+  function updateDraft(input) {
+    game.draft[Number(input.dataset.idx)] = input.value;
+    validateScore(input);
+    writeSaved(STORAGE_KEY, game);
+  }
+
   playersGrid.addEventListener('click', function (e) {
+    if (!(e.target instanceof Element)) return;
     const btn = e.target.closest('button');
     if (!btn || btn.disabled) return;
-
-    const action = btn.dataset.action;
-    const playerIndex = parseInt(btn.dataset.idx);
-
-    if (action === 'round-add') {
-      const amount = parseInt(btn.dataset.amount);
-      const input = document.querySelector(`.round-input[data-idx="${playerIndex}"]`);
-      if (!input) return;
-      const current = validateScore(input);
+    const index = Number(btn.dataset.idx);
+    const input = playersGrid.querySelectorAll('input')[index];
+    if (btn.dataset.action === 'round-reset') {
+      input.value = '0';
+    } else if (btn.dataset.action === 'round-add') {
+      const current = parseRoundScore(game.draft[index]);
       if (current === null) {
         input.reportValidity();
         return;
       }
-      if (parseRoundScore(String(current + amount)) === null) {
+      const next = String(current + Number(btn.dataset.amount));
+      if (parseRoundScore(next) === null) {
         input.setCustomValidity('加分后不能超过 999');
         input.reportValidity();
         input.setCustomValidity('');
         return;
       }
-      input.value = current + amount;
-      validateScore(input);
-    }
+      input.value = next;
+    } else return;
+    updateDraft(input);
   });
 
-  // 归零按钮
-  playersGrid.addEventListener('click', function (e) {
-    const btn = e.target.closest('[data-action="round-reset"]');
-    if (!btn || btn.disabled) return;
-    const playerIndex = parseInt(btn.dataset.idx);
-    const input = document.querySelector(`.round-input[data-idx="${playerIndex}"]`);
-    if (input) {
-      input.value = '0';
-      validateScore(input);
-    }
-  });
-
-  // 本轮输入框：手动输入时更新 modified 样式
   playersGrid.addEventListener('input', function (e) {
-    const input = e.target.closest('.round-input');
-    if (!input) return;
-    validateScore(input);
+    if (e.target instanceof HTMLInputElement && !e.target.disabled) updateDraft(e.target);
   });
 
-  // 本轮输入框：回车键触发提交回合
   playersGrid.addEventListener('keydown', function (e) {
     if (e.key !== 'Enter' || e.isComposing) return;
-    const input = e.target.closest('.round-input');
-    if (!input || input.disabled) return;
-    // 回车提交流程：先失焦当前输入框，再提交回合
-    input.blur();
+    if (!(e.target instanceof HTMLInputElement) || e.target.disabled) return;
+    e.target.blur();
     doSubmitRound();
   });
 
-  // 提交回合按钮
-  btnSubmitRound.addEventListener('click', function () {
-    doSubmitRound();
-  });
+  btnSubmitRound.addEventListener('click', doSubmitRound);
 
   function doSubmitRound() {
-    const result = submitRound();
-    if (result) {
-      renderGameBoard();
-      const winners = getWinners();
-      if (winners.length) showWinOverlay(winners);
-      // 动画显示所有有变化的玩家
-      game.rounds[game.rounds.length - 1].changes.forEach((change, i) => {
-        if (change !== 0) animateScore(i);
-      });
+    const next = submitRound(game);
+    if (!next) {
+      const invalid = playersGrid.querySelector('input:invalid');
+      if (invalid instanceof HTMLInputElement) invalid.reportValidity();
+      return;
     }
+    const { winners, scores } = applyGame(next);
+    if (winners.length) showWinOverlay(winners, scores);
+    next.rounds[next.rounds.length - 1].changes.forEach((change, i) => {
+      if (change !== 0) animateScore(i);
+    });
   }
 
   // 撤销按钮
@@ -1357,18 +1481,15 @@ input:focus {
 
   function requestUndo() {
     if (!canUndo()) return;
-    const dirty = [...playersGrid.querySelectorAll('.round-input')]
-      .some(input => input.value !== '0');
+    const dirty = game.draft.some(raw => raw !== '0');
     if (dirty && !window.confirm('撤销会覆盖本轮尚未提交的输入，是否继续？')) return;
-    const round = undoLastRound();
-    if (round !== null) {
-      winOverlay.classList.remove('active');
-      renderGameBoard();
-      restoreRoundInputs(round.changes);
-      round.changes.forEach((change, i) => {
-        if (change !== 0) animateScore(i);
-      });
-    }
+    const next = undoLastRound(game);
+    if (!next) return;
+    const last = game.rounds[game.rounds.length - 1];
+    applyGame(next);
+    last.changes.forEach((change, i) => {
+      if (change !== 0) animateScore(i);
+    });
   }
 
   // 新游戏按钮 -> 弹出确认框
@@ -1393,127 +1514,51 @@ input:focus {
 
   // 存档恢复
   btnRestoreSave.addEventListener('click', function () {
+    if (!pendingGame) return;
     restoreOverlay.classList.remove('active');
-    restoreGame();
+    // 用户选择恢复后才写回新格式，迁移失败时仍能在内存中继续游戏。
+    applyGame(pendingGame);
+    pendingGame = null;
   });
 
   btnDiscardSave.addEventListener('click', function () {
     restoreOverlay.classList.remove('active');
-    clearState();
-    // 保持在设置界面
+    pendingGame = null;
+    writeSaved(STORAGE_KEY, null);
   });
 
-  // ==================== 游戏生命周期 ====================
-
   function startNewGame() {
+    if (pendingGame) return;
+    if (saveWarning.textContent && !window.confirm('开始新游戏可能覆盖无法恢复的旧存档，是否继续？')) return;
     renderPlayerNameInputs();
-    const clamped = playerNameInputs.childElementCount;
-    const target = parseInt(targetScoreInput.value) || DEFAULT_TARGET;
-    const targets = Math.max(1, Math.min(9999, target));
-
-    targetScoreInput.value = targets;
-
-    // 读取玩家姓名
-    const nameInputs = document.querySelectorAll('.player-name-input');
-    const players = [];
-    for (let i = 0; i < clamped; i++) {
-      const name = nameInputs[i]?.value.trim() || `玩家${i + 1}`;
-      players.push({ id: i + 1, name });
-    }
-
-    // 初始化游戏状态
-    game = {
-      players,
-      scores: new Array(clamped).fill(0),
-      target: targets,
-      rounds: [],
-    };
-
-    clearState();
-    persistGame();
-    winOverlay.classList.remove('active');
-    renderSetupVisibility(false);
-    renderGameBoard();
+    const settings = readSetup();
+    writeSaved(SETTINGS_KEY, settings);
+    applyGame(createGame(settings));
   }
 
-  function restoreGame() {
-    const saved = loadState();
-    if (!saved) return;
-
-    // 兼容旧存档格式：将 history 转换为 rounds
-    let rounds = saved.rounds || [];
-    if (!saved.rounds && saved.history && saved.history.length > 0) {
-      rounds = saved.history.map(h => {
-        const changes = new Array(saved.players.length).fill(0);
-        changes[h.playerIndex] = h.added;
-        return { changes };
-      });
-    }
-
-    game = {
-      players: saved.players.map((player, i) =>
-        typeof player === 'string' ? { id: i + 1, name: player } : player),
-      scores: saved.scores,
-      target: saved.target,
-      rounds: rounds,
-    };
-
-    renderSetupVisibility(false);
-    renderGameBoard();
-  }
-
-  /** 返回设置界面，保留当前玩家数、姓名、目标分数 */
   function goToSetup() {
-    // 清除存档，防止刷新时自动恢复
-    clearState();
-
-    // 预填当前游戏的设置
-    playerCountInput.value = game.players.length;
-    targetScoreInput.value = game.target;
-
-    // 重新生成玩家姓名输入框并填入当前姓名
-    renderPlayerNameInputs();
-    const nameInputs = document.querySelectorAll('.player-name-input');
-    game.players.forEach(({ name }, i) => {
-      if (nameInputs[i]) {
-        nameInputs[i].value = name;
-      }
-    });
-
-    // 显示设置界面，隐藏游戏面板
+    writeSaved(STORAGE_KEY, null);
+    fillSetup({ names: game.players.map(player => player.name), target: game.target });
+    saveSetup();
     setupScreen.style.display = '';
     gameBoard.classList.remove('active');
     bottomBar.classList.remove('active');
-    winOverlay.classList.remove('active');
   }
-
-  function renderSetupVisibility(visible) {
-    setupScreen.style.display = visible ? '' : 'none';
-    if (!visible) {
-      gameBoard.classList.add('active');
-      bottomBar.classList.add('active');
-    } else {
-      gameBoard.classList.remove('active');
-      bottomBar.classList.remove('active');
-    }
-  }
-
-  // ==================== 初始化 ====================
 
   function init() {
-    const saved = loadState();
-
-    if (saved && saved.players && saved.players.length > 0) {
-      // 有存档，询问是否恢复
-      restoreOverlay.classList.add('active');
-      // 设置界面保持可见作为背景
-    }
-    // 无存档，保持设置界面即可
+    const settings = readSaved(SETTINGS_KEY, decodeSettings);
+    pendingGame = readSaved(STORAGE_KEY, decodeGame);
+    if (settings) fillSetup(settings);
+    else if (pendingGame) {
+      fillSetup({ names: pendingGame.players.map(p => p.name), target: pendingGame.target });
+      if (!settingsWarning.textContent) saveSetup();
+    } else renderPlayerNameInputs();
+    if (pendingGame) restoreOverlay.classList.add('active');
   }
 
   // 设置界面按回车直接开始游戏
   setupScreen.addEventListener('keydown', function (e) {
-    if (e.key === 'Enter' && e.target.tagName === 'INPUT') {
+    if (e.key === 'Enter' && !e.isComposing && e.target instanceof HTMLInputElement) {
       e.preventDefault();
       startNewGame();
     }
@@ -1523,7 +1568,7 @@ input:focus {
   document.addEventListener('keydown', function (e) {
     if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'z' ||
         e.altKey || e.shiftKey || e.isComposing || e.repeat || e.defaultPrevented) return;
-    if (e.target.isContentEditable || e.target.closest?.('input, textarea, select')) return;
+    if (e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.closest('input, textarea, select'))) return;
     if (!canUndo()) return;
     e.preventDefault();
     requestUndo();

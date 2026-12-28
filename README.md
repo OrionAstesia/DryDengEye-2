@@ -1,6 +1,6 @@
 # DryDengEye-2 · 多人游戏计分器
 
-一个纯前端的多人游戏计分器，单文件实现（`index.html`），无任何外部依赖、无需构建，双击即可在浏览器中运行。
+一个纯前端的多人游戏计分器，单文件实现（`index.html`），运行时无外部依赖、无需构建，双击即可在浏览器中运行。
 
 以「回合」为原子单位进行计分：同一回合内各玩家的加分统一提交，可随时撤销回改，并自动保存进度。
 
@@ -34,25 +34,45 @@
 - **新游戏**：返回设置界面并保留当前玩家数、姓名、目标分数，修改后重新开局
 
 ### 持久化
-- 游戏状态自动保存到 `localStorage`，刷新页面后提示是否继续上次游戏
-- 兼容旧版 `history` 数据格式，自动迁移为新的 `rounds` 格式
+- 玩家姓名、人数和目标分随设置修改自动保存。放弃存档只清除本局记录和草稿，保留开局设置。
+- 手动输入、骰子加分、归零和撤销回填都会保存本轮草稿。刷新后选择「继续上次游戏」即可恢复，空串、单独的负号等未完成输入也会保留。只有提交成功才计入总分。
+- 恢复时会检查存档版本、玩家、回合和草稿。兼容无版本号的 `history`、`rounds` 和 M0 玩家 ID 格式，确认继续后写回新版。总分和胜者会从回合记录重新计算。
+- 存档损坏或版本不支持时会提示，开始新游戏前需确认覆盖。若浏览器禁止存储或空间不足，仍可继续计分。**保存失败提示消失前，请勿关闭或刷新页面**，以免丢失未保存的修改。
 
 ## 技术说明
 
 | 项目 | 内容 |
 |---|---|
 | 技术栈 | 原生 HTML + CSS + JavaScript |
-| 状态管理 | 单个 `game` 对象 + `localStorage` |
-| 数据模型 | `{ players: [{ id, name }], scores, target, rounds: [{ changes: [] }] }` |
+| 本地存储 | 游戏使用 `scorekeeper_game_state`，设置使用 `scorekeeper_settings`，两者均带 `version: 1` |
+| 游戏状态 | `{ players: [{ id, name }], target, rounds: [{ changes: number[] }], draft: string[] }` |
+| 计分 | 每回合的变化和草稿按玩家顺序排列。各轮累计分、当前总分和全部胜者由回合记录派生 |
 | 事件处理 | 事件委托（delegation），避免重复绑定 |
 | 响应式 | 玩家卡片网格按视口宽度 1/2/3 列自适应 |
 | 无依赖 | 无框架、无构建、无外部资源（favicon 为内嵌 SVG 👀） |
+
+## 开发与验证
+
+发布时只需复制 `index.html`。开发检查建议使用 Node.js 22 或更高版本及已安装的浏览器。Windows 默认使用 Edge，其他平台默认使用 Chrome，可通过环境变量 `BROWSER_CHANNEL` 指定 `msedge` 或 `chrome`。
+
+```sh
+npm ci
+npm run typecheck
+npm test
+```
+
+`typecheck` 使用 TypeScript 对 HTML 内联脚本和 JSDoc 进行严格检查，无需生成发布文件。`npm test` 包含类型检查和 Playwright 浏览器回归测试，通过本地文件直接打开页面。每组测试使用独立的浏览器上下文。
 
 ## 文件结构
 
 ```
 DryDengEye-2/
-└── index.html   # 全部 HTML / CSS / JavaScript
+├── index.html       # 全部 HTML / CSS / JavaScript
+├── package.json     # 开发检查命令及依赖
+├── package-lock.json
+└── tests/
+    ├── typecheck.mjs
+    └── game.test.mjs
 ```
 
 ## 使用场景

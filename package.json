@@ -1,0 +1,12 @@
+{
+  "name": "dry-deng-eye",
+  "private": true,
+  "scripts": {
+    "typecheck": "node tests/typecheck.mjs",
+    "test": "npm run typecheck && node --test tests/game.test.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "1.56.1",
+    "typescript": "5.9.3"
+  }
+}
