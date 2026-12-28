@@ -153,6 +153,8 @@ test('多人计分面板适配窄屏，骰子和归零不换行且触控区域�
         overflow: document.documentElement.scrollWidth > innerWidth ||
           cards.some(el => el.scrollWidth > el.clientWidth),
         small: buttons.some(el => el.offsetWidth < 44 || el.offsetHeight < 44),
+        squareDice: [...document.querySelectorAll('.btn-dice')]
+          .every(el => el.offsetWidth === el.offsetHeight),
         wrapped: cards.some(card => new Set([...card.querySelectorAll('.quick-actions button')]
           .map(el => el.offsetTop)).size > 1),
         visible: cards.filter(el => el.getBoundingClientRect().bottom <= bar.top).length,
@@ -160,8 +162,44 @@ test('多人计分面板适配窄屏，骰子和归零不换行且触控区域�
     });
     assert.equal(layout.overflow, false, String(width));
     assert.equal(layout.small, false, String(width));
+    assert.equal(layout.squareDice, true, String(width));
     assert.equal(layout.wrapped, false, String(width));
     assert.ok(layout.visible >= 5, String(width));
+  }
+});
+
+test('两人局卡片居中限宽，分数与标签、表头与记录按列对齐', async t => {
+  const page = await open(t);
+  await start(page);
+  await page.fill('#round-0', '5');
+  await page.fill('#round-1', '4');
+  await page.click('#btnSubmitRound');
+  for (const width of [320, 390, 768, 1548]) {
+    await page.setViewportSize({ width, height: 844 });
+    const layout = await page.evaluate(() => {
+      const cards = [...document.querySelectorAll('.player-card')];
+      const center = el => {
+        const rect = el.getBoundingClientRect();
+        return rect.left + rect.width / 2;
+      };
+      const aligned = (a, b) => Math.abs(center(a) - center(b)) < 1;
+      return {
+        widths: cards.map(card => card.offsetWidth),
+        centered: Math.abs(center(cards[0]) + center(cards[1]) - innerWidth) < 1,
+        headerHeight: document.querySelector('.round-table thead').offsetHeight,
+        crownInRing: document.querySelectorAll('.player-progress .crown').length === 1 &&
+          aligned(document.querySelector('.crown'), document.querySelector('.progress-ring')),
+        labels: cards.every(card =>
+          aligned(card.querySelector('.score-total-label'), card.querySelector('.player-score')) &&
+          aligned(card.querySelector('.round-label'), card.querySelector('.round-input'))),
+        names: [...document.querySelectorAll('.table-player')].every((name, i) =>
+          aligned(name, document.querySelectorAll('.cell-total')[i]) &&
+          aligned(name, document.querySelectorAll('.progress-ring')[i])),
+      };
+    });
+    if (width >= 768) assert.deepEqual(layout.widths, [340, 340]);
+    assert.ok(layout.crownInRing && layout.headerHeight <= 60, JSON.stringify({ width, layout }));
+    assert.ok(layout.centered && layout.labels && layout.names, JSON.stringify({ width, layout }));
   }
 });
 
