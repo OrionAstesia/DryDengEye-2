@@ -134,8 +134,7 @@ body {
 .btn-stepper:hover { background: #eff6ff; }
 .btn-stepper:active { background: var(--primary); color: #fff; }
 
-input[type="number"],
-input[type="text"] {
+.setup input {
   width: 100%;
   padding: 10px 12px;
   border: 1.5px solid var(--border);
@@ -146,7 +145,7 @@ input[type="text"] {
   background: var(--card-bg);
   transition: border-color .15s;
 }
-input:focus {
+.setup input:focus {
   outline: none;
   border-color: var(--primary);
   box-shadow: 0 0 0 3px rgba(37,99,235,.1);
@@ -234,30 +233,29 @@ input:focus {
   color: var(--primary);
 }
 
-/* ===== Player Cards Grid ===== */
+/* ===== 计分面板 ===== */
+.app:has(.game-board.active) { max-width: 1080px; }
 .players-grid {
   display: grid;
-  grid-template-columns: 1fr;
+  /* 6 个 44px 按钮、5 个 6px 间隔和两侧各 12px 内边距。 */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 318px), 1fr));
   gap: 12px;
   margin-bottom: 16px;
 }
-@media (min-width: 500px) {
-  .players-grid { grid-template-columns: repeat(2, 1fr); }
-}
-@media (min-width: 700px) {
-  .players-grid { grid-template-columns: repeat(3, 1fr); }
-}
-
-/* ===== Player Card ===== */
 .player-card {
+  --ink: var(--primary-dark);
+  --tint: #eff6ff;
+  --line: #bfdbfe;
+  min-width: 0;
+  padding: 12px;
   background: var(--card-bg);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
-  padding: 16px;
-  text-align: center;
-  transition: all .3s;
-  position: relative;
-  overflow: hidden;
+}
+.player-card.deduct {
+  --ink: #b91c1c;
+  --tint: #fff1f2;
+  --line: #fecaca;
 }
 .player-card.winner {
   box-shadow: 0 0 0 3px var(--success), 0 0 20px rgba(22,163,74,.3);
@@ -270,128 +268,134 @@ input:focus {
   50% { box-shadow: 0 0 0 6px var(--success), 0 0 40px rgba(22,163,74,.5); }
 }
 
+.score-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(72px, auto) 116px;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
 .player-name {
-  font-size: 1rem;
+  font-size: 1.1rem;
   font-weight: 700;
-  margin-bottom: 4px;
-  color: var(--text);
-  transition: color .3s;
-}
-.player-score {
-  font-size: 2.5rem;
-  font-weight: 800;
-  color: var(--primary);
-  line-height: 1.2;
-  margin-bottom: 4px;
-  transition: transform .15s;
-}
-.player-score.bump { animation: score-bump .3s ease-out; }
-@keyframes score-bump {
-  0% { transform: scale(1); }
-  50% { transform: scale(1.2); }
-  100% { transform: scale(1); }
+  line-height: 1.3;
+  overflow-wrap: anywhere;
 }
 .score-target-hint {
   font-size: .75rem;
   color: var(--text-secondary);
-  margin-bottom: 10px;
+  margin-top: 4px;
+}
+.score-total, .round-entry {
+  display: grid;
+  gap: 2px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.score-total-label, .round-label {
+  font-size: .75rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.player-score {
+  height: 44px;
+  line-height: 44px;
+  font-size: 2.15rem;
+  font-weight: 800;
+  letter-spacing: -.03em;
+}
+.player-score.long { font-size: 1.55rem; }
+.player-score.bump { animation: score-bump .3s ease-out; }
+@keyframes score-bump {
+  0% { transform: scale(1); }
+  50% { transform: scale(1.12); }
+  100% { transform: scale(1); }
 }
 
-/* Quick add buttons */
-.quick-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  justify-content: center;
-  margin-bottom: 10px;
-}
-/* Dice buttons */
-.btn-dice {
-  width: 52px;
-  height: 52px;
-  padding: 6px;
-  border: 2px solid var(--border);
+.round-label { color: var(--ink); }
+.round-input-group {
+  display: grid;
+  grid-template-columns: 44px 1fr;
+  background: var(--tint);
+  box-shadow: inset 0 0 0 1px var(--line);
   border-radius: 10px;
-  background: #fff;
+  color: var(--ink);
+}
+.player-card button {
+  min-height: 44px;
   cursor: pointer;
-  transition: all .12s;
+  touch-action: manipulation;
+  border-radius: 10px;
 }
-.btn-dice:hover {
-  border-color: var(--primary);
-  background: #eff6ff;
-  transform: translateY(-1px);
-  box-shadow: 0 2px 6px rgba(37,99,235,.15);
+.btn-direction {
+  display: grid;
+  place-items: center;
+  border: none;
+  color: inherit;
+  background: transparent;
 }
-.btn-dice:active {
-  background: var(--primary);
-  transform: translateY(0);
+.deduct .plus-stroke { display: none; }
+.round-input {
+  min-width: 0;
+  width: 100%;
+  height: 44px;
+  padding: 0 2px;
+  border: 0;
+  box-shadow: inset 1px 0 var(--line);
+  border-radius: 0 10px 10px 0;
+  background: transparent;
+  color: inherit;
+  font: 700 1.25rem var(--font);
+  text-align: center;
+  scroll-margin-bottom: 100px;
 }
-.btn-dice:active .dot {
-  background: #fff;
+.round-input.modified { background: var(--ink); color: #fff; }
+.round-input:invalid { background: var(--danger-light); color: var(--danger); outline: 2px solid var(--danger); }
+.round-input:focus-visible, .player-card button:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
-.btn-dice:disabled {
-  opacity: .4;
-  cursor: not-allowed;
-  pointer-events: none;
+
+/* 同一行内固定骰子和归零的位置，切换正负时不移动按钮。 */
+.quick-actions {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
 }
-.btn-dice:disabled:hover {
-  transform: none;
-  box-shadow: none;
+.btn-dice, .btn-reset-round {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--line);
+  background: var(--tint);
+  color: var(--ink);
 }
 .dice-face {
   display: grid;
   grid-template: repeat(3, 1fr) / repeat(3, 1fr);
-  width: 100%;
-  height: 100%;
-  gap: 1px;
-  padding: 3px;
+  width: 26px;
+  height: 26px;
 }
 .dot {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
-  background: var(--primary-dark);
+  background: currentColor;
   margin: auto;
-  transition: background .12s;
 }
+.btn-reset-round {
+  font: 600 .825rem var(--font);
+  background: #fff;
+  border-color: var(--border);
+  color: var(--text-secondary);
+}
+@media (hover: hover) {
+  .player-card button:hover { box-shadow: inset 0 0 0 1px currentColor; }
+}
+.player-card button:active { background: var(--ink); color: #fff; }
+.player-card button:disabled { opacity: .5; cursor: not-allowed; }
 
-/* Custom add row */
-.custom-add {
-  display: flex;
-  gap: 6px;
-  justify-content: center;
-}
-.custom-add input {
-  width: 80px;
-  padding: 8px 10px;
-  border: 1.5px solid var(--border);
-  border-radius: 6px;
-  font-size: .9rem;
-  text-align: center;
-  font-family: var(--font);
-}
-.custom-add input:focus {
-  outline: none;
-  border-color: var(--primary);
-  box-shadow: 0 0 0 3px rgba(37,99,235,.1);
-}
-.btn-confirm {
-  padding: 8px 12px;
-  font-size: .85rem;
-  font-weight: 600;
-  border: none;
-  border-radius: 6px;
-  background: var(--primary);
-  color: #fff;
-  cursor: pointer;
-  transition: all .12s;
-  min-height: 44px;
-  min-width: 44px;
-}
-.btn-confirm:hover { background: var(--primary-dark); }
-.btn-confirm:active { transform: scale(.95); }
-
-/* ===== Bottom Bar ===== */
+/* ===== 固定操作栏 ===== */
 .bottom-bar {
   position: fixed;
   bottom: 0;
@@ -399,41 +403,69 @@ input:focus {
   right: 0;
   background: var(--card-bg);
   border-top: 1px solid var(--border);
-  padding: 12px 16px;
-  padding-bottom: max(12px, env(safe-area-inset-bottom));
+  padding: 10px 12px max(10px, env(safe-area-inset-bottom));
   display: none;
+  grid-template-columns: minmax(0, 280px) repeat(2, minmax(0, 116px));
   justify-content: center;
-  gap: 12px;
+  gap: 10px;
   z-index: 50;
   box-shadow: 0 -2px 10px rgba(0,0,0,.05);
 }
-.bottom-bar.active { display: flex; }
+.bottom-bar.active { display: grid; }
 .btn-bottom {
-  padding: 12px 24px;
-  font-size: .95rem;
-  font-weight: 600;
-  border-radius: 8px;
-  border: none;
+  padding: 0 4px;
+  font: 600 .9rem var(--font);
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: #fff;
+  color: var(--text-secondary);
   cursor: pointer;
-  font-family: var(--font);
-  transition: all .15s;
+  touch-action: manipulation;
   min-height: 48px;
 }
-.btn-bottom:active { transform: scale(.95); }
-.btn-undo {
-  background: var(--warning);
+.btn-bottom:active:not(:disabled) { transform: scale(.97); }
+.btn-submit-round {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 1.05rem;
+  font-weight: 700;
+  border: none;
+  background: #15803d;
   color: #fff;
 }
-.btn-undo:disabled {
-  background: #e2e8f0;
+.btn-submit-round:hover:not(:disabled) { background: #166534; }
+.btn-undo { color: var(--primary-dark); background: #f8fafc; }
+.btn-bottom:disabled {
+  background: #f1f5f9;
   color: #94a3b8;
   cursor: not-allowed;
 }
-.btn-undo:disabled:active { transform: none; }
-.btn-new-game {
-  background: #fff;
-  color: var(--danger);
-  border: 1.5px solid var(--danger);
+
+@media (max-width: 679px) {
+  .app:has(.game-board.active) { padding: 10px 10px calc(86px + env(safe-area-inset-bottom)); }
+  .app:has(.game-board.active) .header { display: none; }
+  .game-info {
+    justify-content: space-around;
+    gap: 4px;
+    padding: 8px 4px;
+    margin-bottom: 10px;
+  }
+  .info-item { display: flex; align-items: baseline; gap: 5px; }
+  .game-info .info-value { font-size: 1.05rem; }
+  .players-grid { gap: 10px; }
+  .player-card { padding: 8px 10px 10px; }
+  .score-row { margin-bottom: 8px; }
+  .bottom-bar { grid-template-columns: 2fr 1fr 1fr; gap: 8px; padding-inline: 10px; }
+}
+@media (max-width: 359px) {
+  .app:has(.game-board.active) { padding-inline: 8px; }
+  .player-card { padding-inline: 8px; }
+  .score-row { gap: 6px; }
+  .quick-actions { gap: 4px; }
+  .btn-bottom { font-size: .85rem; }
+  .btn-submit-round { font-size: .95rem; }
 }
 
 /* ===== Win Overlay ===== */
@@ -579,83 +611,6 @@ input:focus {
   color: var(--text);
 }
 
-/* ===== Round Input Area ===== */
-.round-add-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  justify-content: center;
-  margin-top: 6px;
-}
-.round-label {
-  font-size: .75rem;
-  color: var(--text-secondary);
-  white-space: nowrap;
-}
-.round-input-group {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-.round-input {
-  width: 56px;
-  height: 36px;
-  padding: 0 4px;
-  border: 2px solid var(--border);
-  border-radius: 6px;
-  font-size: .9rem;
-  text-align: center;
-  font-family: var(--font);
-  font-weight: 600;
-  color: var(--text);
-  background: var(--card-bg);
-  transition: all .15s;
-}
-.round-input:focus {
-  outline: none;
-  border-color: var(--primary);
-  box-shadow: 0 0 0 3px rgba(37,99,235,.15);
-}
-.round-input.modified {
-  border-color: var(--primary);
-  background: #eff6ff;
-}
-.btn-reset-round {
-  height: 36px;
-  padding: 0 10px;
-  font-size: .75rem;
-  font-weight: 600;
-  border: 2px solid var(--border);
-  border-radius: 6px;
-  background: var(--card-bg);
-  color: var(--text-secondary);
-  cursor: pointer;
-  font-family: var(--font);
-  transition: all .12s;
-  white-space: nowrap;
-}
-.btn-reset-round:hover {
-  background: var(--danger-light);
-  color: var(--danger);
-  border-color: var(--danger);
-}
-
-/* ===== Submit Round Button (in bottom bar) ===== */
-.btn-submit-round {
-  background: var(--success);
-  color: #fff;
-}
-.btn-submit-round:hover {
-  background: #15803d;
-}
-.btn-submit-round:disabled {
-  background: #a7f3d0;
-  cursor: not-allowed;
-}
-.btn-submit-round:disabled:active {
-  transform: none;
-}
-
 /* ===== Round History Table ===== */
 .round-history {
   background: var(--card-bg);
@@ -777,7 +732,6 @@ input:focus {
   color: var(--danger);
   border-radius: 8px;
 }
-.round-input:invalid { border-color: var(--danger); }
 #winResults { max-height: 50vh; overflow-y: auto; overflow-wrap: anywhere; }
 </style>
 </head>
@@ -832,7 +786,11 @@ input:focus {
 
   <!-- Bottom Bar -->
   <div class="bottom-bar" id="bottomBar">
-    <button class="btn-bottom btn-submit-round" id="btnSubmitRound">提交回合</button>
+    <button class="btn-bottom btn-submit-round" id="btnSubmitRound">
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+        stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4L19 6"/></svg>
+      提交回合
+    </button>
     <button class="btn-bottom btn-undo" id="btnUndo" disabled>↩ 撤销</button>
     <button class="btn-bottom btn-new-game" id="btnNewGame">新游戏</button>
   </div>
@@ -1267,37 +1225,55 @@ input:focus {
 
       const card = document.createElement('div');
       card.className = 'player-card';
+      card.setAttribute('role', 'group');
+      card.setAttribute('aria-label', (i + 1) + '. ' + name);
       if (isWinner) card.classList.add('winner');
       if (isLocked && !isWinner) card.classList.add('locked');
       card.dataset.playerIndex = String(i);
 
       card.innerHTML = `
-        <div class="player-name">${escapeHtml(name)}</div>
-        <div class="player-score" data-score-idx="${i}">${score}</div>
-        <div class="score-target-hint">
-          ${isWinner ? '🎉 已达标！' : `距目标还差 <strong>${remaining}</strong> 分`}
+        <div class="score-row">
+          <div>
+            <div class="player-name">${escapeHtml(name)}</div>
+            <div class="score-target-hint">
+              ${isWinner ? '🎉 已达标！' : `还差 <strong>${remaining}</strong> 分`}
+            </div>
+          </div>
+          <div class="score-total">
+            <span class="score-total-label">累计总分</span>
+            <div class="player-score${String(score).length > 4 ? ' long' : ''}" data-score-idx="${i}">${score}</div>
+          </div>
+          <div class="round-entry">
+            <label class="round-label" for="round-${i}"></label>
+            <div class="round-input-group">
+              <button class="btn-direction" data-action="direction" data-idx="${i}" aria-label="扣分模式"
+                ${isLocked ? 'disabled' : ''}>
+                <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                  stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M20.5 8A9.5 9.5 0 1 0 21 15 M20.5 3.5V8H16"/>
+                  <path d="M8 12h8"/><path class="plus-stroke" d="M12 8v8"/>
+                </svg>
+              </button>
+              <input id="round-${i}" type="text" inputmode="numeric" autocomplete="off"
+                class="round-input" data-idx="${i}" ${isLocked ? 'disabled' : ''}>
+            </div>
+          </div>
         </div>
         <div class="quick-actions">
           ${[1,2,3,4,5].map(n => `
             <button class="btn-dice" data-action="round-add" data-idx="${i}" data-amount="${n}"
-              title="+${n}" ${isLocked ? 'disabled' : ''}>
+              ${isLocked ? 'disabled' : ''}>
               <span class="dice-face">
                 ${DICE_DOTS[n].map(([r, c]) => `<span class="dot" style="grid-row:${r};grid-column:${c}"></span>`).join('')}
               </span>
             </button>
           `).join('')}
-        </div>
-        <div class="round-add-row">
-          <label class="round-label">本轮加分</label>
-          <div class="round-input-group">
-            <input type="text" class="round-input" data-idx="${i}"
-              value="0" ${isLocked ? 'disabled' : ''}>
-            <button class="btn-reset-round" data-action="round-reset" data-idx="${i}"
-              ${isLocked ? 'disabled' : ''}>归零</button>
-          </div>
+          <button class="btn-reset-round" data-action="round-reset" data-idx="${i}"
+            ${isLocked ? 'disabled' : ''}>归零</button>
         </div>
       `;
 
+      setDirection(card, game.draft[i].startsWith('-'));
       const input = card.querySelector('input');
       if (input) {
         input.value = game.draft[i];
@@ -1418,34 +1394,75 @@ input:focus {
     writeSaved(STORAGE_KEY, game);
   }
 
+  /** @param {Element} card @param {boolean} deduct */
+  function setDirection(card, deduct) {
+    card.classList.toggle('deduct', deduct);
+    const label = card.querySelector('label');
+    const toggle = card.querySelector('.btn-direction');
+    if (label) label.textContent = deduct ? '本轮扣分' : '本轮加分';
+    if (toggle instanceof HTMLButtonElement) {
+      toggle.setAttribute('aria-pressed', String(deduct));
+      toggle.title = deduct ? '切换为加分' : '切换为扣分';
+    }
+    card.querySelectorAll('.btn-dice').forEach(die => {
+      const action = (deduct ? '扣' : '加') + die.getAttribute('data-amount') + ' 分';
+      die.setAttribute('title', action);
+      die.setAttribute('aria-label', action);
+    });
+  }
+
   playersGrid.addEventListener('click', function (e) {
     if (!(e.target instanceof Element)) return;
     const btn = e.target.closest('button');
-    if (!btn || btn.disabled) return;
-    const index = Number(btn.dataset.idx);
-    const input = playersGrid.querySelectorAll('input')[index];
+    const card = btn?.closest('.player-card');
+    const input = card?.querySelector('input');
+    if (!btn || btn.disabled || !card || !input) return;
+    const deduct = card.classList.contains('deduct');
     if (btn.dataset.action === 'round-reset') {
       input.value = '0';
-    } else if (btn.dataset.action === 'round-add') {
-      const current = parseRoundScore(game.draft[index]);
+      setDirection(card, false);
+    } else {
+      const current = parseRoundScore(game.draft[Number(input.dataset.idx)]);
       if (current === null) {
         input.reportValidity();
         return;
       }
-      const next = String(current + Number(btn.dataset.amount));
-      if (parseRoundScore(next) === null) {
-        input.setCustomValidity('加分后不能超过 999');
-        input.reportValidity();
-        input.setCustomValidity('');
-        return;
+      if (btn.dataset.action === 'direction') {
+        // 切换只影响本轮，零分时保留方向但不生成“-0”草稿。
+        setDirection(card, !deduct);
+        input.value = String(-current);
+      } else {
+        const amount = Number(btn.dataset.amount);
+        const next = String(current + (deduct ? -amount : amount));
+        if (parseRoundScore(next) === null) {
+          input.setCustomValidity(deduct ? '扣分后不能低于 -999' : '加分后不能超过 999');
+          input.reportValidity();
+          input.setCustomValidity('');
+          return;
+        }
+        input.value = next;
       }
-      input.value = next;
-    } else return;
+    }
     updateDraft(input);
   });
 
   playersGrid.addEventListener('input', function (e) {
-    if (e.target instanceof HTMLInputElement && !e.target.disabled) updateDraft(e.target);
+    const input = e.target;
+    if (!(input instanceof HTMLInputElement) || input.disabled) return;
+    const card = input.closest('.player-card');
+    if (!card) return;
+    // 手机数字键盘不一定有负号。显式输入正负号时，按用户输入切换方向。
+    const raw = input.value;
+    if (/^[+-]/.test(raw) && parseRoundScore(raw) !== null) {
+      setDirection(card, raw.startsWith('-'));
+    } else if (card.classList.contains('deduct') && /^\d+$/.test(raw) && parseRoundScore(raw) !== null) {
+      if (e instanceof InputEvent && e.inputType.startsWith('delete')) {
+        setDirection(card, false);
+      } else {
+        input.setRangeText('-', 0, 0, 'preserve');
+      }
+    }
+    updateDraft(input);
   });
 
   playersGrid.addEventListener('keydown', function (e) {

@@ -15,8 +15,8 @@ before(async () => {
 after(async () => browser?.close());
 
 // 每个测试使用独立的浏览器上下文，不访问用户的存档。
-async function open(t) {
-  const page = await browser.newPage();
+async function open(t, options = {}) {
+  const page = await browser.newPage(options);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   page.setDefaultTimeout(5000);
@@ -101,6 +101,70 @@ test('全零回合、非法输入、骰子越界、归零与整数边界', async
   assert.deepEqual((await read(page)).draft, ['0', '0']);
 });
 
+test('手机触控切换单人加扣方向，保留其他玩家和已提交总分', async t => {
+  const page = await open(t, { isMobile: true, hasTouch: true, viewport: { width: 375, height: 812 } });
+  await start(page);
+  const first = page.locator('.player-card').first();
+  const toggle = first.locator('.btn-direction');
+  const input = first.locator('input');
+  await toggle.tap();
+  assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
+  assert.equal(await first.locator('.round-label').textContent(), '本轮扣分');
+  await first.getByRole('button', { name: '扣5 分' }).tap();
+  await first.locator('[data-amount="2"]').tap();
+  await page.locator('.player-card').last().locator('[data-amount="4"]').tap();
+  assert.deepEqual(await draft(page), ['-7', '4']);
+  await toggle.tap();
+  assert.deepEqual(await draft(page), ['7', '4']);
+  assert.deepEqual(await scores(page), ['0', '0']);
+  await toggle.tap();
+  await input.fill('999');
+  await first.locator('[data-amount="1"]').tap();
+  assert.deepEqual((await read(page)).draft, ['-999', '4']);
+  await restore(page);
+  assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
+  await first.locator('.btn-reset-round').tap();
+  assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
+  await input.fill('-6');
+  await first.locator('[data-amount="1"]').tap();
+  await page.tap('#btnSubmitRound');
+  assert.deepEqual(await scores(page), ['-7', '4']);
+  assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
+  await page.tap('#btnUndo');
+  assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
+  assert.deepEqual(await draft(page), ['-7', '4']);
+  await input.fill('3.5');
+  await toggle.tap();
+  assert.equal(await input.inputValue(), '3.5');
+});
+
+test('多人计分面板适配窄屏，骰子和归零不换行且触控区域足够大', async t => {
+  const page = await open(t, { isMobile: true, hasTouch: true });
+  await page.fill('#playerCount', '10');
+  await page.locator('.player-name-input').last().fill('ABCDEFGHIJKLMNOPQRSTUVWXYZ'.slice(0, 20));
+  await page.click('#btnStart');
+  for (const width of [320, 359, 360, 390, 665, 666, 668, 680, 768, 1010, 1024]) {
+    await page.setViewportSize({ width, height: 844 });
+    const layout = await page.evaluate(() => {
+      const cards = [...document.querySelectorAll('.player-card')];
+      const buttons = [...document.querySelectorAll('.player-card button, .btn-bottom')];
+      const bar = document.querySelector('.bottom-bar').getBoundingClientRect();
+      return {
+        overflow: document.documentElement.scrollWidth > innerWidth ||
+          cards.some(el => el.scrollWidth > el.clientWidth),
+        small: buttons.some(el => el.offsetWidth < 44 || el.offsetHeight < 44),
+        wrapped: cards.some(card => new Set([...card.querySelectorAll('.quick-actions button')]
+          .map(el => el.offsetTop)).size > 1),
+        visible: cards.filter(el => el.getBoundingClientRect().bottom <= bar.top).length,
+      };
+    });
+    assert.equal(layout.overflow, false, String(width));
+    assert.equal(layout.small, false, String(width));
+    assert.equal(layout.wrapped, false, String(width));
+    assert.ok(layout.visible >= 5, String(width));
+  }
+});
+
 test('同名玩家、共同获胜、撤销后修改重提和结算恢复', async t => {
   const page = await open(t);
   for (const input of await page.locator('.player-name-input').all()) await input.fill('同名');
@@ -113,6 +177,7 @@ test('同名玩家、共同获胜、撤销后修改重提和结算恢复', async
   assert.deepEqual(await page.locator('.overlay-score').allTextContents(), ['50 分', '55 分']);
   assert.equal(await page.locator('.winner').count(), 2);
   assert.equal(await inputs.nth(1).isDisabled(), true);
+  assert.equal(await page.locator('.btn-direction').first().isDisabled(), true);
   await page.keyboard.press('Control+z');
   assert.equal((await read(page)).rounds.length, 1);
   await page.click('#btnDismissWin');
