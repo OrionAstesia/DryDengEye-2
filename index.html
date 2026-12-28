@@ -9,17 +9,14 @@
 /* ===== CSS Variables ===== */
 :root {
   --primary: #2563eb;
-  --primary-light: #3b82f6;
   --primary-dark: #1d4ed8;
-  --success: #16a34a;
-  --success-light: #dcfce7;
+  --success: #15803d;
   --danger: #dc2626;
   --danger-light: #fef2f2;
-  --warning: #f59e0b;
   --bg: #f1f5f9;
   --card-bg: #ffffff;
   --text: #1e293b;
-  --text-secondary: #64748b;
+  --text-secondary: #53647a;
   --border: #e2e8f0;
   --radius: 12px;
   --shadow: 0 1px 3px rgba(0,0,0,.08), 0 1px 2px rgba(0,0,0,.06);
@@ -83,7 +80,7 @@ body {
 .form-group {
   margin-bottom: 16px;
 }
-.form-group label {
+.form-group label, .names-caption {
   display: block;
   font-size: .875rem;
   font-weight: 500;
@@ -114,11 +111,11 @@ body {
   margin: 0;
 }
 .btn-stepper {
-  width: 40px;
-  height: 42px;
+  width: 44px;
+  height: 44px;
   border: 1.5px solid var(--border);
   border-radius: 8px;
-  background: #f8fafc;
+  background: var(--soft);
   font-size: 1.2rem;
   font-weight: 600;
   color: var(--primary);
@@ -131,8 +128,8 @@ body {
   align-items: center;
   justify-content: center;
 }
-.btn-stepper:hover { background: #eff6ff; }
-.btn-stepper:active { background: var(--primary); color: #fff; }
+.btn-stepper:hover { border-color: var(--primary); }
+.btn-stepper:active { background: var(--accent); color: #fff; }
 
 .setup input {
   width: 100%;
@@ -158,10 +155,11 @@ body {
   margin-bottom: 8px;
 }
 .player-name-row .index {
-  width: 28px;
-  height: 28px;
+  width: 44px;
+  height: 44px;
+  border: 0;
   border-radius: 50%;
-  background: var(--primary);
+  background: var(--accent);
   color: #fff;
   display: flex;
   align-items: center;
@@ -177,7 +175,7 @@ body {
   filter: brightness(1.15);
 }
 .player-name-row .index.deleting {
-  background: var(--danger);
+  background: var(--alert);
 }
 .player-name-row input { flex: 1; }
 .btn {
@@ -195,12 +193,12 @@ body {
   transition: all .15s;
   white-space: nowrap;
 }
-.btn:active { transform: scale(.96); }
+:root:not([data-reduced]) .btn:active { transform: scale(.96); }
 .btn-primary {
-  background: var(--primary);
+  background: var(--accent);
   color: #fff;
 }
-.btn-primary:hover { background: var(--primary-dark); }
+.btn-primary:hover { background: #1d4ed8; }
 .btn-block { width: 100%; }
 .btn-lg { padding: 14px 24px; font-size: 1.05rem; }
 
@@ -259,7 +257,7 @@ body {
 }
 .player-card.winner {
   box-shadow: 0 0 0 3px var(--success), 0 0 20px rgba(22,163,74,.3);
-  animation: winner-pulse 1.2s ease-in-out infinite;
+  animation: winner-pulse .8s ease-in-out 2;
 }
 .player-card.winner .player-name { color: var(--success); }
 .player-card.locked { opacity: .6; pointer-events: none; }
@@ -349,7 +347,7 @@ body {
   text-align: center;
   scroll-margin-bottom: 100px;
 }
-.round-input.modified { background: var(--ink); color: #fff; }
+.round-input.modified { background: var(--ink); color: var(--on-ink); }
 .round-input:invalid { background: var(--danger-light); color: var(--danger); outline: 2px solid var(--danger); }
 .round-input:focus-visible, .player-card button:focus-visible {
   outline: 2px solid var(--ink);
@@ -385,14 +383,14 @@ body {
 }
 .btn-reset-round {
   font: 600 .825rem var(--font);
-  background: #fff;
+  background: var(--card-bg);
   border-color: var(--border);
   color: var(--text-secondary);
 }
 @media (hover: hover) {
   .player-card button:hover { box-shadow: inset 0 0 0 1px currentColor; }
 }
-.player-card button:active { background: var(--ink); color: #fff; }
+.player-card button:active { background: var(--ink); color: var(--on-ink); }
 .player-card button:disabled { opacity: .5; cursor: not-allowed; }
 
 /* ===== 固定操作栏 ===== */
@@ -417,13 +415,13 @@ body {
   font: 600 .9rem var(--font);
   border-radius: 10px;
   border: 1px solid var(--border);
-  background: #fff;
+  background: var(--card-bg);
   color: var(--text-secondary);
   cursor: pointer;
   touch-action: manipulation;
   min-height: 48px;
 }
-.btn-bottom:active:not(:disabled) { transform: scale(.97); }
+:root:not([data-reduced]) .btn-bottom:active:not(:disabled) { transform: scale(.97); }
 .btn-submit-round {
   display: flex;
   align-items: center;
@@ -436,21 +434,20 @@ body {
   color: #fff;
 }
 .btn-submit-round:hover:not(:disabled) { background: #166534; }
-.btn-undo { color: var(--primary-dark); background: #f8fafc; }
+.btn-undo { color: var(--primary-dark); background: var(--soft); }
 .btn-bottom:disabled {
-  background: #f1f5f9;
+  background: var(--bg);
   color: #94a3b8;
   cursor: not-allowed;
 }
 
 @media (max-width: 679px) {
-  .app:has(.game-board.active) { padding: 10px 10px calc(86px + env(safe-area-inset-bottom)); }
+  .app:has(.game-board.active) { padding: 8px 10px calc(86px + env(safe-area-inset-bottom)); }
   .app:has(.game-board.active) .header { display: none; }
   .game-info {
-    justify-content: space-around;
     gap: 4px;
-    padding: 8px 4px;
-    margin-bottom: 10px;
+    padding: 0 4px;
+    margin-bottom: 8px;
   }
   .info-item { display: flex; align-items: baseline; gap: 5px; }
   .game-info .info-value { font-size: 1.05rem; }
@@ -468,209 +465,222 @@ body {
   .btn-submit-round { font-size: .95rem; }
 }
 
-/* ===== Win Overlay ===== */
-.overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0,0,0,.5);
-  backdrop-filter: blur(4px);
-  display: none;
+/* ===== 主题与操作反馈 ===== */
+:root {
+  color-scheme: light;
+  --soft: #f8fafc;
+  --accent: #2563eb;
+  --alert: #b91c1c;
+  --on-ink: #fff;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0d1421;
+  --card-bg: #172235;
+  --soft: #202e45;
+  --text: #f1f5f9;
+  --text-secondary: #b4c2d8;
+  --border: #354660;
+  --primary: #93c5fd;
+  --primary-dark: #a5cfff;
+  --success: #69dfa6;
+  --danger: #fda4af;
+  --danger-light: #46212f;
+  --on-ink: #0c182b;
+}
+[data-theme="dark"] .player-card {
+  --tint: #203755;
+  --line: #385880;
+}
+[data-theme="dark"] .player-card.deduct {
+  --ink: var(--danger);
+  --tint: var(--danger-light);
+  --line: #843f52;
+}
+body, button, input, select, textarea { font-variant-numeric: tabular-nums; }
+button, input, select { touch-action: manipulation; }
+button, .setup input, select { min-height: 44px; }
+button, input, [tabindex] { scroll-margin-block: 16px 100px; }
+:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+:root[data-reduced] *, :root[data-reduced] *::before, :root[data-reduced] *::after {
+  animation: none !important;
+  transition: none !important;
+}
+.title-row, .history-header {
+  display: flex;
   align-items: center;
-  justify-content: center;
-  z-index: 100;
-  padding: 20px;
-}
-.overlay.active { display: flex; }
-.overlay-dialog {
-  background: var(--card-bg);
-  border-radius: var(--radius);
-  padding: 32px 24px;
-  text-align: center;
-  box-shadow: var(--shadow-lg);
-  max-width: 360px;
-  width: 100%;
-  animation: overlay-in .3s ease-out;
-}
-@keyframes overlay-in {
-  from { transform: scale(.9); opacity: 0; }
-  to { transform: scale(1); opacity: 1; }
-}
-.overlay-icon {
-  font-size: 3rem;
+  justify-content: space-between;
+  gap: 8px;
   margin-bottom: 12px;
 }
-.overlay-title {
-  font-size: 1.4rem;
-  font-weight: 700;
-  color: var(--success);
-  margin-bottom: 4px;
-}
-.overlay-name {
-  font-size: 1.1rem;
-  color: var(--text);
-  margin-bottom: 8px;
-}
-.overlay-score {
-  font-size: 2rem;
-  font-weight: 800;
-  color: var(--primary);
-  margin-bottom: 20px;
-}
-.btn-dismiss {
-  padding: 12px 28px;
-  font-size: .95rem;
-  font-weight: 600;
-  border: none;
-  border-radius: 8px;
-  background: var(--primary);
-  color: #fff;
+.title-row h2 { margin: 0; }
+.appearance {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  color: var(--text-secondary);
+  background: var(--soft);
+  border: 1px solid var(--border);
+  border-radius: 12px;
   cursor: pointer;
-  font-family: var(--font);
 }
-
-/* ===== Confirm Dialog ===== */
-.confirm-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0,0,0,.5);
-  backdrop-filter: blur(4px);
-  display: none;
+.appearance:hover { color: var(--primary); }
+.game-info { align-items: center; }
+.game-info .appearance { margin-left: auto; }
+.info-stats {
+  flex: 1;
+  display: flex;
+  justify-content: space-evenly;
   align-items: center;
-  justify-content: center;
-  z-index: 200;
-  padding: 20px;
+  gap: 4px;
 }
-.confirm-overlay.active { display: flex; }
-.confirm-dialog {
+@media (max-width: 679px) {
+  .game-info .appearance { background: transparent; border: 0; }
+}
+@media (max-width: 460px) {
+  .setup { padding: 16px; }
+  .form-row { display: block; }
+  .form-row .form-group { display: flex; align-items: center; gap: 10px; }
+  .form-row label { margin: 0; }
+  .stepper { flex: 1; min-width: 0; }
+  .stepper input { min-width: 0; padding-inline: 4px; }
+}
+@media (max-width: 359px) {
+  .info-label .detail { display: none; }
+  .game-info .info-value { font-size: .95rem; }
+}
+.btn-secondary {
+  background: var(--soft);
+  color: var(--primary-dark);
+  border: 1px solid var(--border);
+}
+.btn-danger { background: var(--alert); color: #fff; }
+.btn-secondary:hover { border-color: var(--primary); }
+.btn-copy { padding-inline: 12px; font-size: .875rem; }
+
+/* ===== 原生弹窗 ===== */
+body:has(dialog[open]) { overflow: hidden; }
+dialog {
+  width: min(380px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 22px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
   background: var(--card-bg);
-  border-radius: var(--radius);
-  padding: 24px;
-  text-align: center;
-  box-shadow: var(--shadow-lg);
-  max-width: 340px;
-  width: 100%;
-}
-.confirm-dialog p {
-  font-size: 1rem;
-  margin-bottom: 20px;
   color: var(--text);
+  box-shadow: var(--shadow-lg);
+  text-align: center;
 }
-.confirm-actions {
+dialog[open] { animation: reveal .16s ease-out; }
+dialog::backdrop { background: rgba(9, 17, 34, .58); }
+@keyframes reveal { from { transform: translateY(5px); opacity: .5; } }
+dialog h2 { font-size: 1.2rem; }
+dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
+.dialog-actions {
+  margin-top: 20px;
   display: flex;
   gap: 10px;
-  justify-content: center;
 }
-.btn-cancel {
-  padding: 10px 20px;
-  font-size: .9rem;
-  font-weight: 600;
-  border: 1.5px solid var(--border);
-  border-radius: 8px;
-  background: var(--card-bg);
-  color: var(--text-secondary);
-  cursor: pointer;
-  font-family: var(--font);
-}
-.btn-danger {
-  padding: 10px 20px;
-  font-size: .9rem;
-  font-weight: 600;
-  border: none;
-  border-radius: 8px;
-  background: var(--danger);
-  color: #fff;
-  cursor: pointer;
-  font-family: var(--font);
-}
-
-/* ===== Restore Prompt ===== */
-.restore-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0,0,0,.5);
-  backdrop-filter: blur(4px);
-  display: none;
+.dialog-actions button { flex: 1; padding-inline: 8px; }
+.overlay-icon { font-size: 2.3rem; }
+#winResults { margin-top: 12px; max-height: 42dvh; overflow: auto; }
+.win-row {
+  display: flex;
+  gap: 10px;
   align-items: center;
-  justify-content: center;
-  z-index: 200;
-  padding: 20px;
+  justify-content: space-between;
+  padding: 8px 12px;
+  background: var(--soft);
+  border-radius: 10px;
 }
-.restore-overlay.active { display: flex; }
-.restore-dialog {
-  background: var(--card-bg);
-  border-radius: var(--radius);
-  padding: 24px;
-  text-align: center;
-  box-shadow: var(--shadow-lg);
-  max-width: 340px;
-  width: 100%;
+.win-row + .win-row { margin-top: 6px; }
+.overlay-name { overflow-wrap: anywhere; text-align: left; font-weight: 600; }
+.overlay-score { font-size: 1.4rem; font-weight: 800; color: var(--success); white-space: nowrap; }
+.option-row {
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 12px;
+  cursor: pointer;
 }
-.restore-dialog p {
-  font-size: 1rem;
-  margin-bottom: 20px;
+.option-row select, #copyText {
+  background: var(--soft);
   color: var(--text);
+  font: inherit;
+  border: 1px solid var(--border);
+  padding: 8px 12px;
+  border-radius: 8px;
+}
+.option-row input { width: 22px; height: 22px; accent-color: var(--accent); }
+#copyText {
+  width: 100%;
+  height: min(240px, 40dvh);
+  margin-top: 12px;
+  resize: none;
+  user-select: text;
+  -webkit-user-select: text;
 }
 
-/* ===== Round History Table ===== */
+/* ===== 回合记录表 ===== */
 .round-history {
   background: var(--card-bg);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
-  padding: 20px;
+  padding: clamp(10px, 2vw, 20px);
   margin-bottom: 16px;
 }
-.round-history h3 {
-  font-size: 1rem;
-  font-weight: 700;
-  color: var(--text);
-  margin-bottom: 12px;
-  text-align: center;
-}
+.history-header { margin-bottom: 8px; }
+.history-header h3 { font-size: 1.05rem; }
 .round-table-wrap {
-  max-height: 300px;
-  overflow-y: auto;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-  border-radius: 8px;
+  max-height: clamp(176px, 52dvh, 560px);
+  overflow: auto;
+  overscroll-behavior-x: contain;
+  border-radius: 10px;
   border: 1px solid var(--border);
+  scroll-padding: 80px 0 0 56px;
 }
 .round-table {
   width: 100%;
-  border-collapse: collapse;
+  border-spacing: 0;
   font-size: .875rem;
   white-space: nowrap;
 }
 .round-table th,
 .round-table td {
-  padding: 8px 12px;
+  padding: 8px 10px;
   text-align: center;
   border-bottom: 1px solid var(--border);
 }
 .round-table th {
   font-weight: 600;
   color: var(--text-secondary);
-  font-size: .8rem;
-  text-transform: uppercase;
-  letter-spacing: .03em;
-  background: #f8fafc;
+  font-size: .825rem;
+  background: var(--soft);
   position: sticky;
-  top: 0;
   z-index: 1;
 }
-.round-table tbody tr:last-child td {
-  border-bottom: none;
+.round-table thead th { top: 0; min-width: 82px; }
+.round-table .col-round {
+  left: 0;
+  width: 56px;
+  min-width: 56px;
+  border-right: 1px solid var(--border);
 }
-.round-table .change-positive {
-  color: var(--success);
-  font-weight: 600;
+.round-table thead .col-round { z-index: 2; }
+.round-table tbody tr:last-child > * { border-bottom: none; }
+.round-table tbody tr:nth-child(even) td { background: var(--soft); }
+.round-table tbody tr:hover > * { background: var(--bg); }
+.table-player {
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 12rem;
 }
-.round-table .change-negative {
-  color: var(--danger);
-  font-weight: 600;
-}
-.round-table .change-zero {
-  color: #94a3b8;
-}
+.round-table .change-positive { color: var(--success); }
+.round-table .change-negative { color: var(--danger); }
+.round-table .change-zero { color: var(--text-secondary); }
 .cell-total {
   display: block;
   font-size: 1.05rem;
@@ -709,12 +719,6 @@ body {
   stroke-linecap: round;
   transition: stroke-dashoffset .3s;
 }
-.round-table .col-round {
-  color: var(--text-secondary);
-  font-weight: 500;
-  width: 48px;
-}
-
 /* ===== Info bar round count ===== */
 .info-value.round-count {
   color: var(--success);
@@ -732,7 +736,6 @@ body {
   color: var(--danger);
   border-radius: 8px;
 }
-#winResults { max-height: 50vh; overflow-y: auto; overflow-wrap: anywhere; }
 </style>
 </head>
 <body>
@@ -751,27 +754,34 @@ body {
 
   <!-- Setup Screen -->
   <div class="setup" id="setupScreen">
-    <h2>开始新游戏</h2>
+    <div class="title-row" id="setupTitle">
+      <h2>开始新游戏</h2>
+      <button id="btnAppearance" class="appearance" aria-label="显示设置" title="显示设置" aria-haspopup="dialog">
+        <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8">
+          <circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18Z" fill="currentColor"/>
+        </svg>
+      </button>
+    </div>
     <div class="form-row">
       <div class="form-group">
         <label for="playerCount">玩家数量</label>
         <div class="stepper">
-          <button class="btn-stepper" data-stepper="playerCount" data-dir="-1">−</button>
+          <button class="btn-stepper" data-stepper="playerCount" data-dir="-1" aria-label="减少玩家">−</button>
           <input type="number" id="playerCount" min="2" max="10" value="3">
-          <button class="btn-stepper" data-stepper="playerCount" data-dir="1">+</button>
+          <button class="btn-stepper" data-stepper="playerCount" data-dir="1" aria-label="增加玩家">+</button>
         </div>
       </div>
       <div class="form-group">
         <label for="targetScore">目标分数</label>
         <div class="stepper">
-          <button class="btn-stepper" data-stepper="targetScore" data-dir="-1">−</button>
+          <button class="btn-stepper" data-stepper="targetScore" data-dir="-1" aria-label="减少目标分数">−</button>
           <input type="number" id="targetScore" min="1" max="9999" value="50">
-          <button class="btn-stepper" data-stepper="targetScore" data-dir="1">+</button>
+          <button class="btn-stepper" data-stepper="targetScore" data-dir="1" aria-label="增加目标分数">+</button>
         </div>
       </div>
     </div>
     <div class="form-group">
-      <label>玩家姓名（可留空自动生成）</label>
+      <div class="names-caption">玩家姓名（可留空自动生成）</div>
       <div class="player-names" id="playerNameInputs"></div>
     </div>
     <button class="btn btn-primary btn-block btn-lg" id="btnStart">开始游戏</button>
@@ -779,9 +789,17 @@ body {
 
   <!-- Game Board -->
   <div class="game-board" id="gameBoard">
-    <div class="game-info" id="gameInfo"></div>
+    <div class="game-info" id="gameInfo" tabindex="-1" role="group" aria-label="游戏概况">
+      <div class="info-stats" id="infoStats" aria-live="polite"></div>
+    </div>
     <div class="players-grid" id="playersGrid"></div>
-    <div class="round-history" id="roundHistory" style="display:none;"></div>
+    <section class="round-history" id="roundHistory" hidden>
+      <div class="history-header">
+        <h3 id="historyTitle">回合记录</h3>
+        <button class="btn btn-secondary btn-copy" aria-live="polite">复制战绩</button>
+      </div>
+      <div class="round-table-wrap" id="tableWrap" tabindex="0" role="region" aria-label="回合记录，可上下左右滚动"></div>
+    </section>
   </div>
 
   <!-- Bottom Bar -->
@@ -796,37 +814,55 @@ body {
   </div>
 </div>
 
-<!-- Win Overlay -->
-<div class="overlay" id="winOverlay">
-  <div class="overlay-dialog">
-    <div class="overlay-icon">🏆</div>
-    <div class="overlay-title">恭喜获胜！</div>
-    <div id="winResults"></div>
-    <button class="btn-dismiss" id="btnDismissWin">知道了</button>
+<dialog id="winOverlay" aria-labelledby="winTitle">
+  <div class="overlay-icon" aria-hidden="true">🏆</div>
+  <h2 id="winTitle">恭喜获胜！</h2>
+  <div id="winResults"></div>
+  <div class="dialog-actions">
+    <button class="btn btn-secondary btn-copy" aria-live="polite">复制战绩</button>
+    <button class="btn btn-primary" id="btnDismissWin" autofocus>知道了</button>
   </div>
-</div>
+</dialog>
 
-<!-- Confirm New Game Overlay -->
-<div class="confirm-overlay" id="confirmOverlay">
-  <div class="confirm-dialog">
-    <p>确定返回设置界面吗？<br>当前游戏进度将会丢失。</p>
-    <div class="confirm-actions">
-      <button class="btn-cancel" id="btnCancelNewGame">取消</button>
-      <button class="btn-danger" id="btnConfirmNewGame">确定开始</button>
-    </div>
+<dialog id="confirmOverlay" aria-labelledby="confirmTitle" aria-describedby="confirmMessage">
+  <h2 id="confirmTitle"></h2>
+  <p id="confirmMessage"></p>
+  <div class="dialog-actions">
+    <button class="btn btn-secondary" id="btnCancel" autofocus>取消</button>
+    <button class="btn btn-danger" id="btnConfirm"></button>
   </div>
-</div>
+</dialog>
 
-<!-- Restore Prompt Overlay -->
-<div class="restore-overlay" id="restoreOverlay">
-  <div class="restore-dialog">
-    <p>检测到上次游戏的存档，是否继续？</p>
-    <div class="confirm-actions">
-      <button class="btn-cancel" id="btnDiscardSave">不，开始新游戏</button>
-      <button class="btn-danger" id="btnRestoreSave" style="background: var(--primary);">继续上次游戏</button>
-    </div>
+<dialog id="restoreOverlay" aria-labelledby="restoreTitle" aria-describedby="restoreSummary">
+  <h2 id="restoreTitle">继续上次游戏？</h2>
+  <p id="restoreSummary"></p>
+  <div class="dialog-actions">
+    <button class="btn btn-secondary" id="btnDiscardSave">放弃存档</button>
+    <button class="btn btn-primary" id="btnRestoreSave" autofocus>继续游戏</button>
   </div>
-</div>
+</dialog>
+
+<dialog id="appearanceDialog" aria-labelledby="appearanceTitle">
+  <h2 id="appearanceTitle">显示设置</h2>
+  <label class="option-row">主题
+    <select id="theme">
+      <option value="system">跟随系统</option>
+      <option value="light">浅色</option>
+      <option value="dark">深色</option>
+    </select>
+  </label>
+  <label class="option-row">减少动态效果<input id="reduceMotion" type="checkbox"></label>
+  <p id="motionHint" hidden>系统已开启减少动态效果。</p>
+  <p id="appearanceWarning" role="status" hidden>显示设置仅在本次打开时生效。</p>
+  <form method="dialog" class="dialog-actions"><button class="btn btn-primary">完成</button></form>
+</dialog>
+
+<dialog id="copyDialog" aria-labelledby="copyTitle">
+  <h2 id="copyTitle">手动复制战绩</h2>
+  <p>浏览器未允许自动复制，请复制下方选中的文字。</p>
+  <textarea id="copyText" aria-label="战绩文本" readonly autofocus></textarea>
+  <form method="dialog" class="dialog-actions"><button class="btn btn-primary">关闭</button></form>
+</dialog>
 
 <script>
 (function () {
@@ -980,6 +1016,13 @@ body {
     if (!(el instanceof HTMLElement)) throw new Error('缺少元素 ' + selector);
     return el;
   }
+  /** @param {string} id */
+  function dialogById(id) {
+    const el = document.getElementById(id);
+    if (!(el instanceof HTMLDialogElement)) throw new Error('缺少弹窗 ' + id);
+    return el;
+  }
+
   const setupScreen = $('#setupScreen');
   const gameBoard = $('#gameBoard');
   const bottomBar = $('#bottomBar');
@@ -991,13 +1034,12 @@ body {
   const btnNewGame = $('#btnNewGame');
   const btnSubmitRound = /** @type {HTMLButtonElement} */ ($('#btnSubmitRound'));
   const roundHistory = $('#roundHistory');
-  const winOverlay = $('#winOverlay');
+  const tableWrap = $('#tableWrap');
+  const winOverlay = dialogById('winOverlay');
   const winResults = $('#winResults');
-  const btnDismissWin = $('#btnDismissWin');
-  const confirmOverlay = $('#confirmOverlay');
-  const btnCancelNewGame = $('#btnCancelNewGame');
-  const btnConfirmNewGame = $('#btnConfirmNewGame');
-  const restoreOverlay = $('#restoreOverlay');
+  const confirmOverlay = dialogById('confirmOverlay');
+  const btnConfirm = $('#btnConfirm');
+  const restoreOverlay = dialogById('restoreOverlay');
   const btnDiscardSave = $('#btnDiscardSave');
   const btnRestoreSave = $('#btnRestoreSave');
   const playerCountInput = /** @type {HTMLInputElement} */ ($('#playerCount'));
@@ -1103,14 +1145,17 @@ body {
     for (let i = 0; i < clamped; i++) {
       const row = document.createElement('div');
       row.className = 'player-name-row';
-      const index = document.createElement('span');
+      const index = document.createElement('button');
       index.className = 'index';
       index.textContent = String(i + 1);
+      index.setAttribute('aria-label', '删除玩家 ' + (i + 1));
+      index.setAttribute('aria-disabled', String(clamped <= Number(playerCountInput.min)));
       const input = document.createElement('input');
       input.type = 'text';
       input.className = 'player-name-input';
       input.value = existingNames[i] || '';
       input.placeholder = '玩家' + (i + 1);
+      input.setAttribute('aria-label', '玩家 ' + (i + 1) + ' 姓名');
       input.maxLength = 20;
       row.append(index, input);
       playerNameInputs.appendChild(row);
@@ -1131,8 +1176,9 @@ body {
 
   /** 取消所有“待删除”标记：移除 deleting 类并把 ✕ 还原成原来的数字 */
   function clearDeletingMarks() {
-    playerNameInputs.querySelectorAll('span.deleting').forEach(el => {
+    playerNameInputs.querySelectorAll('button.deleting').forEach(el => {
       el.classList.remove('deleting');
+      el.setAttribute('aria-label', '删除玩家 ' + el.getAttribute('data-original'));
       el.textContent = el.getAttribute('data-original') || el.textContent;
     });
   }
@@ -1140,7 +1186,7 @@ body {
   // 点击玩家标号：第一次变红叉，第二次删除该玩家
   playerNameInputs.addEventListener('click', function (e) {
     if (!(e.target instanceof Element)) return;
-    const indexEl = e.target.closest('span');
+    const indexEl = e.target.closest('button');
     if (!indexEl || playerNameInputs.childElementCount <= Number(playerCountInput.min)) return;
 
     if (indexEl.classList.contains('deleting')) {
@@ -1149,10 +1195,13 @@ body {
       playerCountInput.value = String(playerNameInputs.childElementCount);
       renderPlayerNameInputs();
       saveSetup();
+      const names = playerNameInputs.querySelectorAll('input');
+      names[Math.min(Number(indexEl.dataset.original), names.length) - 1].focus();
     } else {
       // 第一次点击：标记为待删除（取消其他标记）
       clearDeletingMarks();
       indexEl.dataset.original = indexEl.textContent || '';
+      indexEl.setAttribute('aria-label', '确认删除玩家 ' + indexEl.dataset.original);
       indexEl.textContent = '✕';
       indexEl.classList.add('deleting');
     }
@@ -1198,9 +1247,10 @@ body {
     const result = standings(game);
     const { scores, cumul, winners } = result;
     // 游戏信息栏
-    gameInfo.innerHTML = `
+    if (!gameInfo.contains(appearance)) gameInfo.append(appearance);
+    $('#infoStats').innerHTML = `
       <div class="info-item">
-        <div class="info-label">目标分数</div>
+        <div class="info-label">目标<span class="detail">分数</span></div>
         <div class="info-value">${game.target}</div>
       </div>
       <div class="info-item">
@@ -1234,7 +1284,7 @@ body {
       card.innerHTML = `
         <div class="score-row">
           <div>
-            <div class="player-name">${escapeHtml(name)}</div>
+            <div class="player-name" id="name-${i}">${escapeHtml(name)}</div>
             <div class="score-target-hint">
               ${isWinner ? '🎉 已达标！' : `还差 <strong>${remaining}</strong> 分`}
             </div>
@@ -1244,7 +1294,7 @@ body {
             <div class="player-score${String(score).length > 4 ? ' long' : ''}" data-score-idx="${i}">${score}</div>
           </div>
           <div class="round-entry">
-            <label class="round-label" for="round-${i}"></label>
+            <label class="round-label" id="label-${i}" for="round-${i}"></label>
             <div class="round-input-group">
               <button class="btn-direction" data-action="direction" data-idx="${i}" aria-label="扣分模式"
                 ${isLocked ? 'disabled' : ''}>
@@ -1254,7 +1304,7 @@ body {
                   <path d="M8 12h8"/><path class="plus-stroke" d="M12 8v8"/>
                 </svg>
               </button>
-              <input id="round-${i}" type="text" inputmode="numeric" autocomplete="off"
+              <input id="round-${i}" aria-labelledby="name-${i} label-${i}" type="text" inputmode="numeric" autocomplete="off"
                 class="round-input" data-idx="${i}" ${isLocked ? 'disabled' : ''}>
             </div>
           </div>
@@ -1290,24 +1340,26 @@ body {
 
     // 回合记录表
     if (game.rounds.length === 0) {
-      roundHistory.style.display = 'none';
+      roundHistory.hidden = true;
+      tableWrap.replaceChildren();
     } else {
-      roundHistory.style.display = '';
+      roundHistory.hidden = false;
+      const left = tableWrap.scrollLeft;
       // 找出最高分玩家（并列都显示皇冠）
       const maxScore = Math.max(...scores);
       // 进度环参数：r=8, 周长≈50.27
       const RING_CIRC = 2 * Math.PI * 8;
 
-      let rh = '<h3>回合记录</h3><div class="round-table-wrap"><table class="round-table"><thead><tr><th class="col-round">回合</th>';
+      let rh = '<table class="round-table" aria-labelledby="historyTitle"><thead><tr><th scope="col" class="col-round">回合</th>';
       game.players.forEach(({ name }, i) => {
         const isTop = scores[i] === maxScore && maxScore > 0;
         const ratio = Math.max(0, Math.min(scores[i] / game.target, 1));
         const offset = RING_CIRC * (1 - ratio);
-        rh += `<th>`;
+        rh += '<th scope="col">';
         // 皇冠占位：有则显示👑，无则用空占位保持纵向对齐
         rh += `<span class="crown">${isTop ? '👑' : '&nbsp;'}</span>`;
-        rh += `${escapeHtml(name)}`;
-        rh += `<svg class="progress-ring" width="22" height="22" viewBox="0 0 20 20">
+        rh += `<span class="table-player">${escapeHtml(name)}</span>`;
+        rh += `<svg aria-hidden="true" class="progress-ring" width="22" height="22" viewBox="0 0 20 20">
           <circle class="ring-bg" cx="10" cy="10" r="8" stroke-width="2"/>
           <circle class="ring-fill" cx="10" cy="10" r="8" stroke-width="2"
             stroke-dasharray="${RING_CIRC.toFixed(2)}" stroke-dashoffset="${offset.toFixed(2)}"
@@ -1318,7 +1370,7 @@ body {
       rh += '</tr></thead><tbody>';
       for (let r = game.rounds.length - 1; r >= 0; r--) {
         const round = game.rounds[r];
-        rh += `<tr><td class="col-round">${r + 1}</td>`;
+        rh += `<tr><th scope="row" class="col-round">${r + 1}</th>`;
         for (let i = 0; i < game.players.length; i++) {
           const total = cumul[r][i];
           const change = round.changes[i];
@@ -1328,8 +1380,8 @@ body {
         }
         rh += '</tr>';
       }
-      rh += '</tbody></table></div>';
-      roundHistory.innerHTML = rh;
+      tableWrap.innerHTML = rh + '</tbody></table>';
+      tableWrap.scrollTo(left, 0);
     }
 
     // 显示/隐藏视图
@@ -1350,13 +1402,17 @@ body {
       const score = document.createElement('div');
       score.className = 'overlay-score';
       score.textContent = scores[i] + ' 分';
-      winResults.append(name, score);
+      const row = document.createElement('div');
+      row.className = 'win-row';
+      row.append(name, score);
+      winResults.append(row);
     }
-    winOverlay.classList.add('active');
+    winOverlay.showModal();
   }
 
   /** @param {number} playerIndex */
   function animateScore(playerIndex) {
+    if (document.documentElement.hasAttribute('data-reduced')) return;
     // 清除该玩家之前的动画计时器，防止冲突
     if (scoreAnimations[playerIndex]) {
       clearTimeout(scoreAnimations[playerIndex]);
@@ -1468,8 +1524,12 @@ body {
   playersGrid.addEventListener('keydown', function (e) {
     if (e.key !== 'Enter' || e.isComposing) return;
     if (!(e.target instanceof HTMLInputElement) || e.target.disabled) return;
-    e.target.blur();
+    e.preventDefault();
+    const index = Number(e.target.dataset.idx);
     doSubmitRound();
+    if (!e.target.isConnected && !winOverlay.open) {
+      playersGrid.querySelectorAll('input')[index].focus();
+    }
   });
 
   btnSubmitRound.addEventListener('click', doSubmitRound);
@@ -1493,64 +1553,172 @@ body {
 
   function canUndo() {
     return gameBoard.classList.contains('active') && game.rounds.length > 0 &&
-      !document.querySelector('#winOverlay.active, #confirmOverlay.active, #restoreOverlay.active');
+      !document.querySelector('dialog[open]');
   }
 
   function requestUndo() {
     if (!canUndo()) return;
     const dirty = game.draft.some(raw => raw !== '0');
-    if (dirty && !window.confirm('撤销会覆盖本轮尚未提交的输入，是否继续？')) return;
+    if (dirty) {
+      ask('撤销上一回合？', '本轮未提交的输入将被上一回合的加分替换。', '确认撤销', performUndo);
+    } else {
+      performUndo();
+    }
+  }
+
+  function performUndo() {
     const next = undoLastRound(game);
     if (!next) return;
     const last = game.rounds[game.rounds.length - 1];
     applyGame(next);
+    if (btnUndo.disabled || document.activeElement === document.body) btnSubmitRound.focus();
     last.changes.forEach((change, i) => {
       if (change !== 0) animateScore(i);
     });
   }
 
-  // 新游戏按钮 -> 弹出确认框
-  btnNewGame.addEventListener('click', function () {
-    confirmOverlay.classList.add('active');
+  // ==================== 显示设置 ====================
+  const appearance = $('#btnAppearance');
+  const appearanceDialog = dialogById('appearanceDialog');
+  const theme = /** @type {HTMLSelectElement} */ ($('#theme'));
+  const reduceMotion = /** @type {HTMLInputElement} */ ($('#reduceMotion'));
+  const darkMode = matchMedia('(prefers-color-scheme: dark)');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const APPEARANCE_KEY = 'scorekeeper_display';
+
+  function applyAppearance() {
+    const root = document.documentElement;
+    const systemTheme = darkMode.matches ? 'dark' : 'light';
+    root.dataset.theme = theme.value === 'system' ? systemTheme : theme.value;
+    root.toggleAttribute('data-reduced', reduced.matches || reduceMotion.checked);
+    $('#motionHint').hidden = !reduced.matches;
+  }
+
+  function initAppearance() {
+    try {
+      const pref = JSON.parse(localStorage.getItem(APPEARANCE_KEY) || '{}');
+      if (['dark', 'light'].includes(pref.theme)) theme.value = pref.theme;
+      reduceMotion.checked = pref.reduceMotion === true;
+    } catch {
+      $('#appearanceWarning').hidden = false;
+    }
+    applyAppearance();
+    darkMode.addEventListener('change', applyAppearance);
+    reduced.addEventListener('change', applyAppearance);
+  }
+
+  appearance.addEventListener('click', () => appearanceDialog.showModal());
+  appearanceDialog.addEventListener('change', () => {
+    applyAppearance();
+    try {
+      localStorage.setItem(APPEARANCE_KEY, JSON.stringify({
+        theme: theme.value, reduceMotion: reduceMotion.checked,
+      }));
+      $('#appearanceWarning').hidden = true;
+    } catch {
+      $('#appearanceWarning').hidden = false;
+    }
   });
 
-  btnCancelNewGame.addEventListener('click', function () {
-    confirmOverlay.classList.remove('active');
+  // ==================== 战绩分享 ====================
+  /** @param {Game} state */
+  function formatResults(state) {
+    const { scores, winners } = standings(state);
+    const lines = [
+      '干瞪眼 · ' + (winners.length ? '已结束' : '进行中'),
+      '目标 ' + state.target + ' 分 · 已提交 ' + state.rounds.length + ' 回合',
+    ];
+    state.players.forEach((player, i) => {
+      const mark = winners.includes(player) ? ' 🏆 获胜' : '';
+      lines.push((i + 1) + '. ' + player.name + '　' + scores[i] + ' 分' + mark);
+    });
+    return lines.join('\n');
+  }
+
+  const copyDialog = dialogById('copyDialog');
+  const copyText = /** @type {HTMLTextAreaElement} */ ($('#copyText'));
+  document.querySelectorAll('.btn-copy').forEach(button => {
+    let resetTimer = 0;
+    button.addEventListener('click', async () => {
+      const text = formatResults(game);
+      try {
+        await navigator.clipboard.writeText(text);
+        button.textContent = '已复制';
+        clearTimeout(resetTimer);
+        resetTimer = window.setTimeout(() => { button.textContent = '复制战绩'; }, 1800);
+      } catch {
+        copyText.value = text;
+        copyDialog.showModal();
+        copyText.select();
+      }
+    });
   });
 
-  btnConfirmNewGame.addEventListener('click', function () {
-    confirmOverlay.classList.remove('active');
-    winOverlay.classList.remove('active');
-    goToSetup();
+  // ==================== 弹窗与焦点 ====================
+  /** @param {string} title @param {string} message @param {string} action @param {() => void} accept */
+  function ask(title, message, action, accept) {
+    $('#confirmTitle').textContent = title;
+    $('#confirmMessage').textContent = message;
+    btnConfirm.textContent = action;
+    btnConfirm.onclick = () => {
+      confirmOverlay.close();
+      accept();
+    };
+    confirmOverlay.showModal();
+  }
+
+  $('#btnCancel').addEventListener('click', () => confirmOverlay.close());
+  btnNewGame.addEventListener('click', () => {
+    ask('开始新游戏？', '返回设置后将清除本局记录和草稿，保留玩家与目标分。', '返回设置', goToSetup);
+  });
+  $('#btnDismissWin').addEventListener('click', () => winOverlay.close());
+  winOverlay.addEventListener('close', () => btnUndo.focus({ preventScroll: true }));
+
+  // Esc 或点遮罩只关闭弹窗，不删除存档。
+  restoreOverlay.addEventListener('close', () => {
+    if (pendingGame) btnStart.focus();
+  });
+  document.querySelectorAll('dialog').forEach(dialog => {
+    dialog.addEventListener('click', e => {
+      if (e.target !== dialog) return;
+      const rect = dialog.getBoundingClientRect();
+      if (e.clientX < rect.left || e.clientX > rect.right ||
+          e.clientY < rect.top || e.clientY > rect.bottom) dialog.close();
+    });
   });
 
-  // 胜利弹窗关闭
-  btnDismissWin.addEventListener('click', function () {
-    winOverlay.classList.remove('active');
-  });
-
-  // 存档恢复
-  btnRestoreSave.addEventListener('click', function () {
+  btnRestoreSave.addEventListener('click', () => {
     if (!pendingGame) return;
-    restoreOverlay.classList.remove('active');
-    // 用户选择恢复后才写回新格式，迁移失败时仍能在内存中继续游戏。
+    restoreOverlay.close();
     applyGame(pendingGame);
     pendingGame = null;
+    gameInfo.focus();
   });
 
-  btnDiscardSave.addEventListener('click', function () {
-    restoreOverlay.classList.remove('active');
+  btnDiscardSave.addEventListener('click', () => {
+    restoreOverlay.close();
     pendingGame = null;
     writeSaved(STORAGE_KEY, null);
+    btnStart.textContent = '开始游戏';
+    playerCountInput.focus();
   });
 
   function startNewGame() {
-    if (pendingGame) return;
-    if (saveWarning.textContent && !window.confirm('开始新游戏可能覆盖无法恢复的旧存档，是否继续？')) return;
+    if (pendingGame) {
+      restoreOverlay.showModal();
+    } else if (saveWarning.textContent) {
+      ask('覆盖旧存档？', '开始新游戏可能覆盖无法恢复的旧存档。', '开始游戏', beginGame);
+    } else {
+      beginGame();
+    }
+  }
+
+  function beginGame() {
     renderPlayerNameInputs();
     const settings = readSetup();
     writeSaved(SETTINGS_KEY, settings);
     applyGame(createGame(settings));
+    gameInfo.focus();
   }
 
   function goToSetup() {
@@ -1560,9 +1728,13 @@ body {
     setupScreen.style.display = '';
     gameBoard.classList.remove('active');
     bottomBar.classList.remove('active');
+    $('#setupTitle').append(appearance);
+    btnStart.textContent = '开始游戏';
+    playerCountInput.focus();
   }
 
   function init() {
+    initAppearance();
     const settings = readSaved(SETTINGS_KEY, decodeSettings);
     pendingGame = readSaved(STORAGE_KEY, decodeGame);
     if (settings) fillSetup(settings);
@@ -1570,11 +1742,17 @@ body {
       fillSetup({ names: pendingGame.players.map(p => p.name), target: pendingGame.target });
       if (!settingsWarning.textContent) saveSetup();
     } else renderPlayerNameInputs();
-    if (pendingGame) restoreOverlay.classList.add('active');
+    if (pendingGame) {
+      btnStart.textContent = '选择是否继续上次游戏';
+      $('#restoreSummary').textContent = pendingGame.players.length + ' 位玩家 · 目标 ' +
+        pendingGame.target + ' 分 · 已提交 ' + pendingGame.rounds.length + ' 回合';
+      restoreOverlay.showModal();
+    }
   }
 
   // 设置界面按回车直接开始游戏
   setupScreen.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') clearDeletingMarks();
     if (e.key === 'Enter' && !e.isComposing && e.target instanceof HTMLInputElement) {
       e.preventDefault();
       startNewGame();
@@ -1589,18 +1767,6 @@ body {
     if (!canUndo()) return;
     e.preventDefault();
     requestUndo();
-  });
-
-  // 关闭所有弹窗（点击背景）
-  winOverlay.addEventListener('click', function (e) {
-    if (e.target === winOverlay) {
-      winOverlay.classList.remove('active');
-    }
-  });
-  confirmOverlay.addEventListener('click', function (e) {
-    if (e.target === confirmOverlay) {
-      confirmOverlay.classList.remove('active');
-    }
   });
 
   init();

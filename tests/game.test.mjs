@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { chromium } from 'playwright-core';
+import { chromium, webkit } from 'playwright-core';
 
 const gameKey = 'scorekeeper_game_state';
 const settingsKey = 'scorekeeper_settings';
@@ -8,9 +8,8 @@ const url = new URL('../index.html', import.meta.url).href;
 let browser;
 
 before(async () => {
-  browser = await chromium.launch({
-    channel: process.env.BROWSER_CHANNEL || (process.platform === 'win32' ? 'msedge' : 'chrome'),
-  });
+  const channel = process.env.BROWSER_CHANNEL || (process.platform === 'win32' ? 'msedge' : 'chrome');
+  browser = channel === 'webkit' ? await webkit.launch() : await chromium.launch({ channel });
 });
 after(async () => browser?.close());
 
@@ -19,7 +18,8 @@ async function open(t, options = {}) {
   const page = await browser.newPage(options);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
-  page.setDefaultTimeout(5000);
+  // Windows 上的 WebKit 启动和刷新后首次交互可能有较长等待。
+  page.setDefaultTimeout(browser.browserType() === webkit ? 45000 : 5000);
   t.after(async () => {
     await page.close();
     assert.deepEqual(errors, []);
@@ -54,7 +54,7 @@ test('开局、人数下限、设置独立保存、新游戏清除回合与草�
   await page.fill('#playerCount', '2');
   await page.locator('.player-name-input').first().fill(name);
   await page.fill('#targetScore', '66');
-  await page.locator('.index').first().dblclick();
+  assert.equal(await page.locator('.index').first().isDisabled(), true);
   await page.reload();
   assert.equal(await page.locator('.player-name-input').count(), 2);
   assert.equal(await page.locator('.player-name-input').first().inputValue(), name);
@@ -67,7 +67,7 @@ test('开局、人数下限、设置独立保存、新游戏清除回合与草�
   await page.click('#btnSubmitRound');
   await page.fill('.round-input', '-');
   await page.click('#btnNewGame');
-  await page.click('#btnConfirmNewGame');
+  await page.click('#btnConfirm');
   assert.equal(await read(page), null);
   assert.deepEqual(await read(page, settingsKey), { version: 1, names: [name, '玩家2'], target: 66 });
   await page.reload();
@@ -206,11 +206,11 @@ test('刷新恢复有效与无效草稿，取消撤销保留输入', async t => 
   assert.deepEqual(await scores(page), ['5', '0']);
   assert.deepEqual(await draft(page), ['3', '-']);
   assert.equal(await page.locator('.round-input:invalid').count(), 1);
-  page.once('dialog', dialog => dialog.dismiss());
   await page.click('#btnUndo');
+  await page.click('#btnCancel');
   assert.deepEqual(await draft(page), ['3', '-']);
-  page.once('dialog', dialog => dialog.accept());
   await page.keyboard.press('Control+z');
+  await page.click('#btnConfirm');
   assert.deepEqual((await read(page)).draft, ['5', '0']);
   assert.deepEqual(await scores(page), ['0', '0']);
 });
@@ -251,8 +251,8 @@ test('损坏或未来版本的存档不会静默覆盖', async t => {
     await seed(page, data);
     assert.match(await page.textContent('#saveWarning'), /损坏/);
     assert.equal(await page.isVisible('#restoreOverlay'), false);
-    page.once('dialog', dialog => dialog.dismiss());
     await page.click('#btnStart');
+    await page.click('#btnCancel');
     assert.equal(await page.evaluate(k => localStorage.getItem(k), gameKey),
       typeof data === 'string' ? data : JSON.stringify(data));
   }
@@ -283,8 +283,8 @@ test('浏览器禁止本地存储时仍能开局、计分和撤销', async t => 
   await page.reload();
   assert.match(await page.textContent('#saveWarning'), /无法读取/);
   assert.match(await page.textContent('#settingsWarning'), /无法读取/);
-  page.once('dialog', dialog => dialog.accept());
   await start(page);
+  await page.click('#btnConfirm');
   await page.click('[data-amount="2"]');
   await page.click('#btnSubmitRound');
   assert.match(await page.textContent('#saveWarning'), /保存失败/);
@@ -292,7 +292,7 @@ test('浏览器禁止本地存储时仍能开局、计分和撤销', async t => 
   await page.click('#btnUndo');
   assert.deepEqual(await draft(page), ['2', '0']);
   await page.click('#btnNewGame');
-  await page.click('#btnConfirmNewGame');
+  await page.click('#btnConfirm');
   assert.match(await page.textContent('#saveWarning'), /无法清除/);
 });
 
@@ -314,4 +314,133 @@ test('模拟存储写入失败，提示用户并保留内存中的计分，写�
   await restore(page);
   assert.deepEqual(await scores(page), ['7', '0']);
   assert.deepEqual(await draft(page), ['8', '0']);
+});
+
+test('键盘删除、弹窗取消与焦点恢复，Esc 不会丢弃存档', async t => {
+  const page = await open(t);
+  const active = () => page.evaluate(() => document.activeElement.id);
+  const remove = page.getByRole('button', { name: '删除玩家 2', exact: true });
+  await remove.press('Enter');
+  await page.keyboard.press('Escape');
+  assert.equal(await remove.textContent(), '2');
+  await remove.press('Enter');
+  await page.keyboard.press('Space');
+  assert.equal(await page.inputValue('#playerCount'), '2');
+  assert.equal(await page.locator('.player-name-input').nth(1).evaluate(el => el === document.activeElement), true);
+  await page.keyboard.press('Enter');
+  assert.equal(await active(), 'gameInfo');
+  await page.fill('#round-0', '6');
+  await page.keyboard.press('Enter');
+  assert.equal(await active(), 'round-0');
+  await page.locator('#btnNewGame').press('Enter');
+  assert.equal(await active(), 'btnCancel');
+  await page.keyboard.press('Control+z');
+  assert.equal((await read(page)).rounds.length, 1);
+  await page.keyboard.press('Escape');
+  assert.equal(await active(), 'btnNewGame');
+  await page.reload();
+  assert.equal(await active(), 'btnRestoreSave');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => document.activeElement.id === 'btnStart');
+  assert.equal((await read(page)).rounds.length, 1);
+  await page.keyboard.press('Enter');
+  await page.click('#btnRestoreSave');
+  assert.deepEqual(await scores(page), ['6', '0']);
+});
+
+test('触控窄屏和桌面回合表双向滚动时固定表头、回合列和左上角', async t => {
+  const page = await open(t, { isMobile: true, hasTouch: true });
+  const players = Array.from({ length: 10 }, (_, i) => '玩家' + (i + 1));
+  const rounds = Array.from({ length: 25 }, () => ({ changes: players.map((_, i) => i - 5) }));
+  await seed(page, { players, rounds, target: 500 });
+  await page.tap('#btnRestoreSave');
+  for (const [width, height] of [[320, 640], [844, 390], [1024, 800]]) {
+    await page.setViewportSize({ width, height });
+    const region = page.locator('#tableWrap');
+    await region.scrollIntoViewIfNeeded();
+    const layout = await region.evaluate(el => {
+      el.scrollTo(0, 0);
+      const header = el.querySelector('thead th:nth-child(3)');
+      const first = el.querySelector('tbody th');
+      const corner = el.querySelector('thead th');
+      const top = header.getBoundingClientRect().top;
+      const left = first.getBoundingClientRect().left;
+      const start = corner.getBoundingClientRect();
+      el.scrollTo(190, 150);
+      const end = corner.getBoundingClientRect();
+      return {
+        x: el.scrollLeft, y: el.scrollTop, height: el.offsetHeight,
+        fixed: header.getBoundingClientRect().top === top &&
+          first.getBoundingClientRect().left === left && start.top === end.top && start.left === end.left,
+        overflow: document.documentElement.scrollWidth > innerWidth,
+      };
+    });
+    assert.ok(layout.fixed && layout.y > 0 && !layout.overflow, JSON.stringify(layout));
+    assert.ok(layout.height <= height * .53);
+    if (width < 900) assert.ok(layout.x > 0);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('#tableWrap').evaluate(el => el.scrollTo(120, 120));
+  await page.fill('#round-0', '1');
+  await page.tap('#btnSubmitRound');
+  assert.deepEqual(await page.locator('#tableWrap').evaluate(el => [el.scrollLeft, el.scrollTop]), [120, 0]);
+  assert.equal(await page.locator('tbody th').first().textContent(), '26');
+});
+
+test('显示设置跟随系统并单独保存，减少动态效果同时关闭得分与弹窗动画', async t => {
+  const page = await open(t, { colorScheme: 'dark', reducedMotion: 'reduce' });
+  const root = page.locator('html');
+  assert.equal(await root.getAttribute('data-theme'), 'dark');
+  await page.click('#btnAppearance');
+  assert.equal(await page.locator('#appearanceDialog').evaluate(el => getComputedStyle(el).animationName), 'none');
+  await page.selectOption('#theme', 'light');
+  await page.check('#reduceMotion');
+  await page.keyboard.press('Escape');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.reload();
+  assert.equal(await root.getAttribute('data-theme'), 'light');
+  assert.equal(await root.getAttribute('data-reduced'), '');
+  await start(page);
+  await page.fill('#round-0', '7');
+  await page.click('#btnAppearance');
+  await page.selectOption('#theme', 'dark');
+  await page.keyboard.press('Escape');
+  assert.deepEqual(await draft(page), ['7', '0']);
+  await page.click('#btnSubmitRound');
+  assert.equal(await page.locator('.bump').count(), 0);
+});
+
+test('战绩复制只含已提交总分，结算标记每位胜者，剪贴板被拒绝时可手动复制', async t => {
+  const page = await open(t);
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: async text => { window.copied = text; } },
+    });
+  });
+  await page.fill('#playerCount', '2');
+  for (const input of await page.locator('.player-name-input').all()) await input.fill('同名');
+  await page.click('#btnStart');
+  await page.fill('#round-0', '-3');
+  await page.click('#btnSubmitRound');
+  await page.fill('#round-0', '53');
+  await page.fill('#round-1', '58');
+  await page.click('#roundHistory .btn-copy');
+  const text = await page.evaluate(() => window.copied);
+  assert.match(text, /进行中/);
+  assert.match(text, /1\. 同名\s+-3 分/);
+  assert.doesNotMatch(text, /53|58/);
+  await page.click('#btnSubmitRound');
+  await page.click('#winOverlay .btn-copy');
+  const result = await page.evaluate(() => window.copied);
+  assert.match(result, /1\. 同名\s+50 分 🏆 获胜/);
+  assert.match(result, /2\. 同名\s+58 分 🏆 获胜/);
+  await page.evaluate(() => { navigator.clipboard.writeText = async () => { throw new Error('denied'); }; });
+  await page.click('#winOverlay .btn-copy');
+  await page.waitForSelector('#copyDialog[open]');
+  assert.equal(await page.inputValue('#copyText'), result);
+  assert.ok(await page.locator('#copyText').evaluate(el => el.selectionEnd === el.value.length));
+  await page.keyboard.press('Escape');
+  assert.ok(await page.isVisible('#winOverlay'));
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => document.activeElement.id === 'btnUndo');
 });
