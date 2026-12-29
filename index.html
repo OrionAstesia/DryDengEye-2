@@ -271,14 +271,67 @@ body {
 }
 .player-card.winner {
   box-shadow: 0 0 0 3px var(--success), 0 0 20px rgba(22,163,74,.3);
-  animation: winner-pulse .8s ease-in-out 2;
 }
 .player-card.winner .player-name { color: var(--success); }
 .player-card.locked { opacity: .6; pointer-events: none; }
-@keyframes winner-pulse {
-  0%, 100% { box-shadow: 0 0 0 3px var(--success), 0 0 20px rgba(22,163,74,.3); }
-  50% { box-shadow: 0 0 0 6px var(--success), 0 0 40px rgba(22,163,74,.5); }
+
+/* 临近目标：只沿进度环的已填充部分扫光，描边不改变卡片尺寸。 */
+@property --sweep { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
+@keyframes sweep { to { --sweep: 360deg; } }
+@keyframes trace-ring {
+  0% { stroke-dashoffset: 0; opacity: 0; }
+  12%, 65% { opacity: 1; }
+  80%, 100% { stroke-dashoffset: var(--trace); opacity: 0; }
 }
+.ring-glint {
+  stroke: #91f8ff;
+  stroke-width: 2;
+  stroke-dasharray: 3 52;
+  stroke-linecap: round;
+  fill: none;
+  opacity: 0;
+  animation: trace-ring 2.8s .8s ease-in-out infinite;
+}
+.player-card:is([data-heat="80"], [data-heat="90"]) { position: relative; }
+.player-card:is([data-heat="80"], [data-heat="90"])::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  padding: 2px;
+  pointer-events: none;
+  border-radius: inherit;
+  background: conic-gradient(from var(--sweep, 0deg), #e9a52f44 65%, #ffc651, #fff5ae 96%, #e9a52f44);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: sweep 4.6s linear infinite;
+}
+.player-card[data-heat="90"]::before {
+  background: repeating-conic-gradient(from var(--sweep, 0deg), #efa01c66 0deg 58deg, #ffa411 123deg, #fff5ab 164deg, #efa01c66 180deg);
+  animation-duration: 2.8s;
+  filter: drop-shadow(0 0 3px #ffbc42);
+}
+@keyframes orbit { to { offset-distance: 100%; } }
+@supports (offset-path: inset(1px round 12px)) {
+  :root:not([data-reduced]) .player-card[data-heat="90"]::after {
+    content: '';
+    pointer-events: none;
+    position: absolute;
+    width: 5px;
+    height: 4px;
+    offset-path: inset(0 round 12px);
+    border-radius: 50%;
+    background: #fff6c1;
+    box-shadow: 0 0 6px 2px #ffa600, -10px 2px 1px #ffbb31, -19px -3px 0 -1px #ffab14, -25px 3px 1px -1px #fdae17;
+    animation: orbit 2.8s linear infinite;
+  }
+}
+@keyframes score-light {
+  50% { text-shadow: 0 0 4px #ffde75, 0 0 12px #ffa700; }
+}
+.player-card[data-heat="90"] .player-score { animation: score-light 1.9s ease-in-out infinite; }
+.player-progress:is([data-heat="80"], [data-heat="90"], [data-heat="100"]) .ring-fill { stroke: #f3a718; }
+.player-progress:is([data-heat="80"], [data-heat="90"]) .ring-glint { stroke: #fff4bc; }
 
 .score-row {
   position: relative;
@@ -732,20 +785,74 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
   gap: 10px;
 }
 .dialog-actions button { flex: 1; padding-inline: 8px; }
-.overlay-icon { font-size: 2.3rem; }
-#winResults { margin-top: 12px; max-height: 42dvh; overflow: auto; }
+/* 原生弹窗处于浏览器顶层，庆祝画布与面板也在同一层。 */
+#winOverlay {
+  width: min(400px, calc(100% - 28px));
+  overflow: visible;
+  max-height: none;
+  background: transparent;
+  padding: 0;
+  border: 0;
+  animation: none;
+}
+#winOverlay::backdrop { background: #040a20aa; }
+#winOverlay.celebrating::backdrop { background: transparent; }
+#victoryLayer, #confettiLayer {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.win-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 28px);
+  border-radius: 20px;
+  border: 2px solid transparent;
+  background:
+    radial-gradient(ellipse at 50% 0, #4b3e36 0%, #1e253f 40%, #101931 85%) padding-box,
+    repeating-conic-gradient(from var(--sweep, 0deg), #b7791f, #ffdf99 40deg, #fffbdc 60deg, #ce9029 90deg, #784819 120deg, #f6c76d 160deg, #b7791f 180deg) border-box;
+  padding: 20px;
+  color: #fff7d8;
+  box-shadow: 0 20px 70px #02071add, 0 0 26px #ffb63848;
+}
+.celebrating .win-panel { animation: sweep 1.5s linear 2; }
+.overlay-icon {
+  width: 94px;
+  height: 84px;
+  margin: 0 auto 6px;
+  flex: none;
+  filter: drop-shadow(0 4px 12px #ffad2455);
+}
+#winTitle { font-size: 1.45rem; letter-spacing: .08em; color: #ffe19a; }
+#winResults { margin-top: 16px; max-height: 50dvh; overflow: auto; overscroll-behavior: contain; }
 .win-row {
   display: flex;
   gap: 10px;
   align-items: center;
   justify-content: space-between;
   padding: 8px 12px;
-  background: var(--soft);
+  color: #fff8e8;
+  background: linear-gradient(105deg, #ffdb7a15, #ffebba07);
+  border: 1px solid #ffdc8744;
   border-radius: 10px;
 }
 .win-row + .win-row { margin-top: 6px; }
 .overlay-name { overflow-wrap: anywhere; text-align: left; font-weight: 600; }
-.overlay-score { font-size: 1.4rem; font-weight: 800; color: var(--success); white-space: nowrap; }
+.win-score-window { position: relative; flex: none; overflow: hidden; color: #ffda80; font-size: 1.35rem; font-weight: 800; white-space: nowrap; }
+.win-reel { top: 0; right: 0; text-align: right; }
+.win-panel .btn-copy { background: #27334c; color: #fff4d8; border: 1px solid #fce0a457; }
+.win-panel #btnDismissWin { background: linear-gradient(#ffe7a2,#f5b84d); color: #462901; }
+.win-panel .btn:focus-visible { outline-color: #fff0b7; }
+@media (max-height: 480px) {
+  .win-panel { padding: 10px 14px; }
+  .overlay-icon { height: 42px; margin-bottom: 0; }
+  #winTitle { font-size: 1.05rem; }
+  #winResults, .win-panel .dialog-actions { margin-top: 8px; }
+  .win-row { padding: 4px 8px; }
+}
 .option-row {
   min-height: 48px;
   display: flex;
@@ -998,13 +1105,33 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
 <canvas id="motionLayer" width="0" height="0" aria-hidden="true" hidden></canvas>
 
 <dialog id="winOverlay" aria-labelledby="winTitle">
-  <div class="overlay-icon" aria-hidden="true">🏆</div>
-  <h2 id="winTitle">恭喜获胜！</h2>
-  <div id="winResults"></div>
-  <div class="dialog-actions">
-    <button class="btn btn-secondary btn-copy" aria-live="polite">复制战绩</button>
-    <button class="btn btn-primary" id="btnDismissWin" autofocus>知道了</button>
+  <canvas id="victoryLayer" width="0" height="0" aria-hidden="true" hidden></canvas>
+  <div class="win-panel">
+    <svg class="overlay-icon" aria-hidden="true" viewBox="0 0 108 96">
+      <defs>
+        <linearGradient id="cupGold">
+          <stop stop-color="#b96812"/><stop offset=".24" stop-color="#ffe792"/>
+          <stop offset=".4" stop-color="#fff8bf"/><stop offset=".62" stop-color="#ffc843"/>
+          <stop offset=".87" stop-color="#cb6d0a"/><stop offset="1" stop-color="#ffdb72"/>
+        </linearGradient>
+      </defs>
+      <path d="M30 19H10Q10 48 37 49M78 19H98Q98 48 71 49" stroke="url(#cupGold)" stroke-width="6" fill="none"/>
+      <path fill="url(#cupGold)" d="M50 54h8v12q0 7 12 9v4H38v-4q12-2 12-9Z"/>
+      <path fill="url(#cupGold)" d="M25 11h58q-2 48-29 48T25 11"/>
+      <rect fill="#ffe393" x="22" y="7" width="64" height="6" rx="3"/>
+      <path fill="#a6570d" stroke="#fff0aa" d="m54 18 4.2 8.8 9.8 1.4-7.1 7 1.7 9.7L54 40l-8.6 4.9 1.7-9.7-7.1-7 9.8-1.4Z"/>
+      <rect x="31" y="77" width="46" height="13" rx="3" fill="#402817" stroke="#ffd66b" stroke-width="2"/>
+      <rect x="39" y="81" width="30" height="5" rx="1" fill="url(#cupGold)"/>
+      <path fill="#fff6b8" d="m17 54 2 6 6 2-6 2-2 6-2-6-6-2 6-2ZM92 6l1 4 4 1-4 1-1 4-1-4-4-1 4-1Z"/>
+    </svg>
+    <h2 id="winTitle">恭喜获胜！</h2>
+    <div id="winResults" role="region" aria-label="胜者得分" tabindex="0"></div>
+    <div class="dialog-actions">
+      <button class="btn btn-secondary btn-copy" aria-live="polite">复制战绩</button>
+      <button class="btn btn-primary" id="btnDismissWin" autofocus>知道了</button>
+    </div>
   </div>
+  <canvas id="confettiLayer" width="0" height="0" aria-hidden="true" hidden></canvas>
 </dialog>
 
 <dialog id="confirmOverlay" aria-labelledby="confirmTitle" aria-describedby="confirmMessage">
@@ -1082,6 +1209,12 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
   /** @param {number} score @param {number} target */
   function ringOffset(score, target) {
     return (RING_CIRC * (1 - Math.max(0, Math.min(score / target, 1)))).toFixed(2);
+  }
+
+  /** @param {number} score @param {number} target */
+  function progressTier(score, target) {
+    const ratio = score / target;
+    return ratio >= 1 ? 100 : ratio >= .9 ? 90 : ratio >= .8 ? 80 : ratio >= .6 ? 60 : 0;
   }
 
   /** @param {Game} state */
@@ -1473,6 +1606,7 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
     playersGrid.innerHTML = '';
     const winnerIds = new Set(winners.map(player => player.id));
     const isLocked = winnerIds.size > 0;
+    const tiers = scores.map(score => progressTier(score, game.target));
 
     game.players.forEach(({ id, name }, i) => {
       const score = scores[i];
@@ -1485,6 +1619,7 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
       card.setAttribute('aria-label', (i + 1) + '. ' + name);
       if (isWinner) card.classList.add('winner');
       if (isLocked && !isWinner) card.classList.add('locked');
+      if (!isLocked) card.dataset.heat = String(tiers[i]);
       card.dataset.playerIndex = String(i);
 
       card.innerHTML = `
@@ -1558,13 +1693,16 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
       let rh = '<table class="round-table" aria-labelledby="historyTitle"><thead><tr><th scope="col" class="col-round">回合</th>';
       game.players.forEach(({ id, name }, i) => {
         const isTop = leaders.has(id);
+        const trace = 3 - RING_CIRC * scores[i] / game.target;
         rh += `<th scope="col">
-          <span class="player-progress" data-player-id="${id}" role="img" aria-label="${isTop ? '领先，' : ''}累计 ${scores[i]} 分，目标 ${game.target} 分">
+          <span class="player-progress" data-player-id="${id}" data-heat="${tiers[i]}" role="img" aria-label="${isTop ? '领先，' : ''}累计 ${scores[i]} 分，目标 ${game.target} 分">
             <svg aria-hidden="true" class="progress-ring" width="26" height="26" viewBox="0 0 20 20">
               <circle class="ring-bg" cx="10" cy="10" r="8" stroke-width="2"/>
               <circle class="ring-fill" cx="10" cy="10" r="8" stroke-width="2"
                 stroke-dasharray="${RING_CIRC.toFixed(2)}" stroke-dashoffset="${ringOffset(scores[i], game.target)}"
                 transform="rotate(-90 10 10)"/>
+              ${!isLocked && tiers[i] >= 60 ? `<circle class="ring-glint" cx="10" cy="10" r="8"
+                transform="rotate(-90 10 10)" style="--trace:${trace}px"/>` : ''}
             </svg>
             ${isTop ? '<span class="crown">👑</span>' : ''}
           </span>
@@ -1597,6 +1735,7 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
 
   /** @param {Player[]} winners @param {number[]} scores */
   function showWinOverlay(winners, scores) {
+    $('#winTitle').textContent = winners.length > 1 ? winners.length + ' 人共同获胜' : '恭喜获胜！';
     winResults.replaceChildren();
     for (const player of winners) {
       const i = game.players.indexOf(player);
@@ -1606,12 +1745,17 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
       const score = document.createElement('div');
       score.className = 'overlay-score';
       score.textContent = scores[i] + ' 分';
+      const scoreWindow = document.createElement('div');
+      scoreWindow.className = 'win-score-window';
+      scoreWindow.append(score);
       const row = document.createElement('div');
       row.className = 'win-row';
-      row.append(name, score);
+      row.dataset.playerId = String(player.id);
+      row.append(name, scoreWindow);
       winResults.append(row);
     }
     winOverlay.showModal();
+    winResults.scrollTop = 0;
   }
 
   // ==================== 动效层 ====================
@@ -1639,17 +1783,17 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
         typeof Element.prototype.animate === 'function';
     }
 
-    function prepareCanvas() {
-      if (!ctx) return;
-      const scale = Math.min(devicePixelRatio, 2, Math.sqrt(4000000 / (innerWidth * innerHeight)));
+    /** @param {HTMLCanvasElement} layer @param {CanvasRenderingContext2D} pen @param {number} budget */
+    function prepareCanvas(layer, pen, budget) {
+      const scale = Math.min(devicePixelRatio, 2, Math.sqrt(budget / (innerWidth * innerHeight)));
       const width = Math.round(innerWidth * scale);
       const height = Math.round(innerHeight * scale);
-      if (canvas.width !== width || canvas.height !== height) {
-        canvas.width = width;
-        canvas.height = height;
-        ctx.setTransform(scale, 0, 0, scale, 0, 0);
+      if (layer.width !== width || layer.height !== height) {
+        layer.width = width;
+        layer.height = height;
       }
-      canvas.hidden = false;
+      pen.setTransform(scale, 0, 0, scale, 0, 0);
+      layer.hidden = false;
     }
 
     /** @param {CanvasRenderingContext2D} pen @param {number} elapsed @param {number} sign */
@@ -1814,6 +1958,7 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
 
     /** @param {Element} [scope] */
     function stop(scope = document.body) {
+      if (scope === document.body) endVictory();
       for (const btn of rolls.keys()) {
         if (scope.contains(btn)) cancelRoll(btn);
       }
@@ -1898,7 +2043,7 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
         dx: target.left + 8 - x, dy: target.bottom - 3 - startY,
       });
       if (!frame) {
-        prepareCanvas();
+        if (ctx) prepareCanvas(canvas, ctx, 4000000);
         frame = requestAnimationFrame(draw);
       }
     }
@@ -1980,6 +2125,7 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
       if (el.hasAttribute('data-motion')) {
         effect.onfinish = effect.oncancel = () => el.remove();
       }
+      return effect;
     }
 
     /** @param {DOMRect} rect */
@@ -2217,6 +2363,227 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
         }
       });
       crowns(previous, leaders, rings, undo, state.rounds.length);
+      if (!undo && winOverlay.open) victory(rings, state.players, scores, changes);
+    }
+
+    // 结算层使用奖杯的播放时间。没有额外的定时器，关闭、跳帧或切到后台都能直接收尾。
+    const sky = /** @type {HTMLCanvasElement} */ ($('#victoryLayer'));
+    const front = /** @type {HTMLCanvasElement} */ ($('#confettiLayer'));
+    const winPanel = $('.win-panel');
+    const palette = ['#ffc244', '#fff1a3', '#ff787c', '#5ddcfa', '#d1a4ff', '#ffdb62'];
+    let victoryFrame = 0;
+
+    function endVictory() {
+      if (victoryFrame) cancelAnimationFrame(victoryFrame);
+      victoryFrame = 0;
+      winOverlay.classList.remove('celebrating');
+      for (const layer of [sky, front]) {
+        if (layer.hidden) continue;
+        layer.hidden = true;
+        layer.width = layer.height = 0;
+      }
+    }
+
+    /** @param {CanvasRenderingContext2D} pen @param {number} age @param {number} index */
+    function firework(pen, age, index) {
+      if (age < 0 || age >= 1) return;
+      const x = innerWidth * (index % 2 ? .84 : .16);
+      const y = innerHeight * (.15 + (index * .17 % .44));
+      const radius = Math.min(165, innerWidth * .24) * (index % 3 ? 1 : .8);
+      pen.save();
+      pen.translate(x, y + 72 * age * age);
+      pen.lineCap = 'round';
+      pen.globalAlpha = (1 - age) ** 1.4;
+      for (let i = 0; i < 42; i++) {
+        const angle = turn * i / 42 + index;
+        const r = radius * (.48 + .52 * (i * 17 % 23) / 23);
+        const head = r * (1 - Math.exp(-3.6 * age));
+        const tail = r * (1 - Math.exp(-3.6 * Math.max(0, age - .13)));
+        const dx = Math.cos(angle);
+        const dy = Math.sin(angle);
+        pen.strokeStyle = i % 3 ? palette[index % palette.length] : '#ffde8b';
+        pen.lineWidth = 1.8;
+        pen.beginPath();
+        pen.moveTo(dx * tail, dy * tail);
+        pen.lineTo(dx * head, dy * head);
+        pen.stroke();
+        pen.fillStyle = '#fff7ce';
+        pen.fillRect(dx * head - 1, dy * head - 1, 2, 2);
+      }
+      pen.restore();
+    }
+
+    /** @param {CanvasRenderingContext2D} pen @param {Point} center @param {number} t */
+    function shockwave(pen, center, t) {
+      if (t < 0 || t > 1) return;
+      const r = 13 + (1 - (1 - t) ** 2) * Math.min(innerWidth * .45, 260);
+      pen.save();
+      pen.translate(center.x, center.y);
+      const rim = pen.createRadialGradient(0, 0, 0, 0, 0, r);
+      rim.addColorStop(0, '#fff2aa22');
+      rim.addColorStop(.72, '#ffbb2300');
+      rim.addColorStop(.96, '#ffc43da0');
+      rim.addColorStop(.98, '#fffbd1');
+      rim.addColorStop(1, '#ffb00000');
+      pen.globalAlpha = (1 - t) ** 2;
+      pen.fillStyle = rim;
+      pen.fillRect(-r, -r, r * 2, r * 2);
+      pen.restore();
+    }
+
+    /** @param {CanvasRenderingContext2D} pen @param {number} time @param {DOMRect[]} cards
+     *  @param {Point[]} origins @param {Point} center */
+    function paintSky(pen, time, cards, origins, center) {
+      pen.clearRect(0, 0, innerWidth, innerHeight);
+      pen.fillStyle = '#040a20aa';
+      pen.fillRect(0, 0, innerWidth, innerHeight);
+      const fade = Math.min(1, time * 4, (3 - time) * 2);
+      pen.save();
+      // 从暗幕中透出每位可见胜者的卡片，保留其原本的颜色与细节。
+      pen.globalCompositeOperation = 'destination-out';
+      cards.forEach((rect, i) => {
+        const x = rect.left + rect.width / 2;
+        const y = rect.top + rect.height / 2;
+        const beam = pen.createRadialGradient(x, y, 12, x, y, rect.width * .68);
+        beam.addColorStop(0, '#fff');
+        beam.addColorStop(1, '#fff0');
+        pen.globalAlpha = fade * (.7 + .28 * Math.cos(time * 5 - i));
+        pen.fillStyle = beam;
+        pen.fillRect(x - rect.width, y - rect.width, rect.width * 2, rect.width * 2);
+      });
+      pen.restore();
+
+      pen.save();
+      pen.translate(center.x, center.y);
+      pen.rotate(time * .22);
+      const reach = Math.hypot(innerWidth, innerHeight) * .68;
+      const rays = pen.createRadialGradient(0, 0, 0, 0, 0, reach);
+      rays.addColorStop(0, '#ffdc8caa');
+      rays.addColorStop(.54, '#ffbf4c24');
+      rays.addColorStop(1, '#ffab2400');
+      pen.fillStyle = rays;
+      pen.globalAlpha = fade * .65;
+      for (let i = 0; i < 22; i++) {
+        pen.rotate(turn / 22);
+        pen.beginPath();
+        pen.moveTo(0, 0);
+        pen.lineTo(reach, -reach * .025);
+        pen.lineTo(reach, reach * (i % 2 ? .11 : .04));
+        pen.fill();
+      }
+      pen.restore();
+      origins.forEach((point, i) => shockwave(pen, point, (time - .65 - i * .07) / .8));
+      shockwave(pen, center, (time - .82) / .85);
+      for (let i = 0; i < 6; i++) firework(pen, (time - .36 - i * .31) / .95, i);
+    }
+
+    /** @param {CanvasRenderingContext2D} back @param {CanvasRenderingContext2D} near
+     *  @param {DOMRect} panel @param {number} time */
+    function ribbons(back, near, panel, time) {
+      near.clearRect(0, 0, innerWidth, innerHeight);
+      const count = innerWidth < 600 ? 86 : 152;
+      for (let i = 0; i < count; i++) {
+        const age = time - .25 - (i % 5) * .055 - (i % 7 < 2 ? .85 : 0);
+        if (age <= 0) continue;
+        const side = i % 2 ? 1 : -1;
+        const close = i % 3 === 0;
+        const pen = close ? near : back;
+        const phase = i * 2.39996;
+        // 线性空气阻力的解析位移。竖直速度逐渐逼近下落终速，帧率变化不会改变轨迹。
+        const drag = 1.55 + .35 * Math.cos(phase);
+        const travel = (1 - Math.exp(-drag * age)) / drag;
+        const vx = innerWidth * (.87 + .72 * Math.sin(i * 4.17));
+        const speed = innerHeight * (2.35 + .64 * Math.cos(i * 3.71));
+        const x = (side > 0 ? 0 : innerWidth) + side * vx * travel + Math.sin(phase + age * 6) * age * 13;
+        const y = innerHeight * .86 - speed * travel + innerHeight * .94 * (age - travel);
+        if (y < -12 || y > innerHeight + 12 || x < -12 || x > innerWidth + 12) continue;
+        const inPanel = x > panel.left && x < panel.right && y > panel.top && y < panel.bottom;
+        pen.save();
+        pen.globalAlpha = Math.min(1, (3 - time) * 2.3) * (close ? (inPanel ? .18 : 1) : .76);
+        pen.translate(x, y);
+        pen.rotate(phase + age * (4 + i % 7));
+        const size = close ? 1.15 : .68;
+        pen.scale(size, size * Math.cos(phase + age * 8));
+        pen.fillStyle = palette[(i * 5 + Math.floor(i / 7)) % palette.length];
+        pen.fillRect(-2.5, -6, 5, 12);
+        pen.fillStyle = '#ffffff77';
+        pen.fillRect(-2.5, -6, 1.3, 12);
+        pen.restore();
+      }
+    }
+
+    /** @param {Map<number, Element>} rings @param {Player[]} players @param {number[]} scores @param {number[]} changes */
+    function victory(rings, players, scores, changes) {
+      const icon = winOverlay.querySelector('.overlay-icon');
+      if (!enabled() || !icon) return;
+      const clock = play(icon, 'victory-trophy', 0, 3000, [
+        { transform: 'perspective(350px) rotateY(-220deg) scale(.5)' },
+        { transform: 'perspective(350px) rotateY(24deg) scale(1.12)', offset: .25 },
+        { transform: 'perspective(350px) rotateY(-12deg) scale(1)', offset: .42 },
+        { transform: 'perspective(350px) rotateY(14deg) scale(1.06)', offset: .72 },
+        { transform: 'perspective(350px) rotateY(0deg) scale(1)' },
+      ], 'linear');
+      /** @type {Point[]} */
+      const origins = [];
+      winResults.querySelectorAll('.win-row').forEach((row, i) => {
+        const id = Number(row.getAttribute('data-player-id'));
+        const ring = rings.get(id);
+        if (ring) {
+          const box = ring.getBoundingClientRect();
+          origins.push({ x: box.left + box.width / 2, y: box.top + box.height / 2 });
+          play(ring, 'victory-charge', 180 + i * 70, 680, [
+            { transform: 'scale(1)', filter: 'none' },
+            { transform: 'scale(1.35)', filter: 'drop-shadow(0 0 7px #ffd867) brightness(1.6)', offset: .7 },
+            { transform: 'scale(1)', filter: 'none' },
+          ], 'ease-in-out');
+        }
+        const delay = 140 + i * 120;
+        play(row, 'victory-winner', delay, 820, [
+          { boxShadow: 'inset 0 0 0 0 transparent' },
+          { boxShadow: 'inset 0 0 0 1px #ffe086, inset 0 0 26px #ffcb4d44', offset: .4 },
+          { boxShadow: 'inset 0 0 0 0 transparent' },
+        ]);
+        const score = row.querySelector('.overlay-score');
+        if (!score?.parentElement) return;
+        const index = players.findIndex(p => p.id === id);
+        const final = scores[index];
+        const change = changes[index];
+        const reel = decoration('win-reel');
+        for (let j = 4; j > 0; j--) {
+          const n = document.createElement('div');
+          n.textContent = Math.round(final - change * j / 4) + ' 分';
+          reel.append(n);
+        }
+        score.parentElement.append(reel);
+        play(reel, 'victory-reel', delay, 440, [
+          { transform: 'translateY(0)' }, { transform: 'translateY(-100%)' },
+        ], 'linear');
+        play(score, 'victory-score', delay + 330, 110, [
+          { transform: 'translateY(100%)' }, { transform: 'translateY(0)' },
+        ], 'linear');
+      });
+
+      const back = sky.getContext('2d');
+      const near = front.getContext('2d');
+      if (!back || !near) return;
+      const panel = winPanel.getBoundingClientRect();
+      const center = { x: panel.left + panel.width / 2, y: panel.top + icon.clientHeight / 2 + 20 };
+      const cards = Array.from(playersGrid.querySelectorAll('.winner'), el => el.getBoundingClientRect()).filter(visible);
+      prepareCanvas(sky, back, 1800000);
+      prepareCanvas(front, near, 1300000);
+      winOverlay.classList.add('celebrating');
+      function tick() {
+        const time = Number(clock.currentTime) / 1000;
+        if (!winOverlay.open || time >= 3 || clock.playState === 'idle' || clock.playState === 'finished') {
+          endVictory();
+          return;
+        }
+        if (!back || !near) return;
+        paintSky(back, time, cards, origins, center);
+        ribbons(back, near, panel, time);
+        victoryFrame = requestAnimationFrame(tick);
+      }
+      tick();
     }
 
     playersGrid.addEventListener('pointermove', e => {
@@ -2493,7 +2860,11 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
     ask('开始新游戏？', '返回设置后将清除本局记录和草稿，保留玩家与目标分。', '返回设置', goToSetup);
   });
   $('#btnDismissWin').addEventListener('click', () => winOverlay.close());
-  winOverlay.addEventListener('close', () => btnUndo.focus({ preventScroll: true }));
+  winOverlay.addEventListener('close', () => {
+    if (winOverlay.open || !btnSubmitRound.disabled) return;
+    motion.stop();
+    btnUndo.focus({ preventScroll: true });
+  });
 
   // Esc 或点遮罩只关闭弹窗，不删除存档。
   restoreOverlay.addEventListener('close', () => {

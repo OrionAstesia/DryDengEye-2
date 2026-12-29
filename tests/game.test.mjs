@@ -863,3 +863,105 @@ test('回合表离屏时改用卡片反馈，取消撤销保留草稿，减少�
   assert.equal((await read(page)).rounds.length, 1);
   assert.equal(await page.locator('.row-ghost').count(), 0);
 });
+
+test('60%、80%、90% 提示只跟随累计分，扣分、撤销和恢复后同步升降', async t => {
+  const page = await open(t, { reducedMotion: 'no-preference' });
+  await seed(page, { players: ['甲', '乙', '丙', '丁'], target: 100, rounds: [{ changes: [59, 60, 80, 90] }] });
+  await page.click('#btnRestoreSave');
+  const tiers = () => page.locator('.player-card').evaluateAll(cards => cards.map(el => el.dataset.heat));
+  const initial = ['0', '60', '80', '90'];
+  assert.deepEqual(await tiers(), initial);
+  assert.equal(await page.locator('.ring-glint').count(), 3);
+  assert.equal(await page.locator('.player-score').last().evaluate(el => getComputedStyle(el).animationName), 'score-light');
+  for (const [i, value] of ['1', '-1', '-1', '-1'].entries()) await page.fill('#round-' + i, value);
+  assert.deepEqual(await tiers(), initial);
+  await page.click('#btnSubmitRound');
+  assert.deepEqual(await tiers(), ['60', '0', '60', '80']);
+  await page.click('#btnUndo');
+  assert.deepEqual(await tiers(), initial);
+  await restore(page);
+  assert.deepEqual(await tiers(), initial);
+  assert.equal(await page.isVisible('#winOverlay'), false);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.waitForSelector('html[data-reduced]');
+  assert.equal(await page.evaluate(() => document.getAnimations().length), 0);
+  assert.deepEqual(await tiers(), initial);
+});
+
+test('多人达标逐个结算，前后景都绘制，关闭后释放，撤销重提可再次庆祝', async t => {
+  const page = await open(t, { reducedMotion: 'no-preference', viewport: { width: 1000, height: 810 } });
+  await start(page);
+  await page.fill('#round-0', '51');
+  await page.fill('#round-1', '57');
+  const sample = await page.evaluate(async () => {
+    document.querySelector('#btnSubmitRound').click();
+    const effects = document.getAnimations().filter(a => a.id.startsWith('victory-'));
+    const clock = effects.find(a => a.id === 'victory-trophy');
+    clock.pause();
+    clock.currentTime = 890;
+    await new Promise(requestAnimationFrame);
+    const painted = [...document.querySelectorAll('#winOverlay canvas')].map(el => {
+      const data = el.getContext('2d').getImageData(0, 0, el.width, el.height).data;
+      return getComputedStyle(el).pointerEvents === 'none' && data.some((v, i) => i % 4 === 3 && v > 0);
+    });
+    return {
+      painted, duration: clock.effect.getTiming().duration,
+      charges: effects.filter(a => a.id === 'victory-charge').length,
+      delays: effects.filter(a => a.id === 'victory-winner').map(a => a.effect.getTiming().delay),
+    };
+  });
+  assert.deepEqual(sample.painted, [true, true]);
+  assert.equal(sample.duration, 3000);
+  assert.equal(sample.charges, 2);
+  assert.ok(sample.delays.length === 2 && sample.delays[1] > sample.delays[0]);
+  assert.deepEqual(await page.locator('.overlay-score').allTextContents(), ['51 分', '57 分']);
+  assert.equal(await page.locator('.crown').count(), 1);
+  const released = () => page.waitForFunction(() =>
+    [...document.querySelectorAll('#winOverlay canvas')].every(el => el.hidden && !el.width && !el.height)
+      && !document.querySelector('.celebrating, .win-reel'));
+  await page.keyboard.press('Escape');
+  await released();
+  await page.click('#btnUndo');
+  await page.click('#btnSubmitRound');
+  await page.waitForSelector('#winOverlay.celebrating');
+  await page.waitForFunction(() => !document.querySelector('#winOverlay.celebrating'));
+  await released();
+  assert.equal(await page.isVisible('#winOverlay'), true);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.waitForSelector('html[data-theme="dark"]');
+  assert.equal(await page.isVisible('#victoryLayer'), false);
+  await restore(page);
+  assert.equal(await page.isVisible('#winOverlay'), false);
+  assert.equal(await page.locator('.winner').count(), 2);
+  assert.equal(await page.evaluate(() => document.getAnimations().some(a => a.id.startsWith('victory-'))), false);
+});
+
+test('横屏十人共同获胜可滚到最后一位，减少动态效果立即中止演出且保留战绩', async t => {
+  const page = await open(t, { isMobile: true, hasTouch: true, viewport: { width: 640, height: 320 }, reducedMotion: 'no-preference' });
+  const players = Array.from({ length: 10 }, (_, i) => ({ id: i + 1, name: '玩家' + (i + 1) }));
+  const draft = players.map((_, i) => String(50 + i));
+  await seed(page, { version: 1, players, target: 50, rounds: [], draft });
+  await page.click('#btnRestoreSave');
+  await page.evaluate(() => {
+    document.querySelector('#btnSubmitRound').click();
+    document.getAnimations().filter(a => a.id.startsWith('victory-')).forEach(a => a.pause());
+  });
+  assert.equal(await page.textContent('#winTitle'), '10 人共同获胜');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.waitForSelector('html[data-reduced]');
+  assert.equal(await page.locator('#winOverlay canvas:visible, .win-reel').count(), 0);
+  const visible = await page.locator('#winResults').evaluate(el => {
+    el.scrollTop = el.scrollHeight;
+    const last = el.lastElementChild.getBoundingClientRect();
+    const actions = document.querySelector('#winOverlay .dialog-actions').getBoundingClientRect();
+    return last.bottom <= actions.top && last.top >= el.getBoundingClientRect().top && actions.bottom <= innerHeight;
+  });
+  assert.ok(visible);
+  assert.deepEqual(await page.locator('.overlay-score').allTextContents(), draft.map(n => n + ' 分'));
+  await page.tap('#btnDismissWin');
+  await page.tap('#btnUndo');
+  await page.tap('#btnSubmitRound');
+  assert.equal(await page.isVisible('#winOverlay'), true);
+  assert.equal(await page.isVisible('#victoryLayer'), false);
+  assert.deepEqual((await read(page)).rounds[0].changes, draft.map(Number));
+});
