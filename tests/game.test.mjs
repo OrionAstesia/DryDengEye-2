@@ -431,7 +431,7 @@ test('显示设置跟随系统并单独保存，减少动态效果同时关闭�
   assert.equal(await root.getAttribute('data-theme'), 'dark');
   await page.click('#btnAppearance');
   assert.equal(await page.locator('#appearanceDialog').evaluate(el => getComputedStyle(el).animationName), 'none');
-  await page.selectOption('#theme', 'light');
+  await page.getByRole('radio', { name: '浅色' }).check();
   await page.check('#reduceMotion');
   await page.keyboard.press('Escape');
   await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -441,7 +441,7 @@ test('显示设置跟随系统并单独保存，减少动态效果同时关闭�
   await start(page);
   await page.fill('#round-0', '7');
   await page.click('#btnAppearance');
-  await page.selectOption('#theme', 'dark');
+  await page.getByRole('radio', { name: '深色' }).check();
   await page.keyboard.press('Escape');
   assert.deepEqual(await draft(page), ['7', '0']);
   await page.click('#btnSubmitRound');
@@ -964,4 +964,186 @@ test('横屏十人共同获胜可滚到最后一位，减少动态效果立即�
   assert.equal(await page.isVisible('#winOverlay'), true);
   assert.equal(await page.isVisible('#victoryLayer'), false);
   assert.deepEqual((await read(page)).rounds[0].changes, draft.map(Number));
+});
+
+test('三档主题支持键盘、圆形过渡中断、系统偏好与无 View Transitions 的浏览器', async t => {
+  const page = await open(t, { colorScheme: 'light', reducedMotion: 'no-preference' });
+  await page.click('#btnAppearance');
+  const dialog = page.locator('#appearanceDialog');
+  assert.equal(await dialog.locator('select').count(), 0);
+  assert.equal(await dialog.getByRole('radio').count(), 3);
+  const follow = dialog.getByRole('radio', { name: '跟随系统' });
+  assert.ok(await follow.isChecked());
+  await follow.press('ArrowRight');
+  assert.ok(await dialog.getByRole('radio', { name: '浅色' }).isChecked());
+  await page.waitForFunction(() => !document.getAnimations().some(a => a.animationName === 'reveal'));
+  const wave = await page.evaluate(async () => {
+    const root = document.documentElement;
+    const [system, light, dark] = document.querySelectorAll('#theme input');
+    if (!document.startViewTransition) return null;
+    const start = document.startViewTransition.bind(document);
+    let latest;
+    document.startViewTransition = cb => latest = start(cb);
+    dark.click();
+    const box = dark.getBoundingClientRect();
+    const origin = root.style.getPropertyValue('--origin').split(' ').map(parseFloat);
+    const radius = parseFloat(root.style.getPropertyValue('--reach'));
+    await latest.ready;
+    const theme = root.dataset.theme;
+    light.click();
+    dark.click();
+    system.click();
+    document.querySelector('#reduceMotion').click();
+    await latest.finished;
+    return { theme, origin, radius, center: [box.left + box.width / 2, box.top + box.height / 2],
+      covers: radius >= Math.hypot(box.left + box.width / 2, innerHeight - box.top - box.height / 2),
+      clean: !root.hasAttribute('data-ripple') && !root.style.getPropertyValue('--reach') };
+  });
+  if (wave) {
+    assert.ok(wave.covers && wave.clean, JSON.stringify(wave));
+    assert.deepEqual(wave.origin, wave.center, JSON.stringify(wave));
+    assert.equal(wave.theme, 'dark');
+    await page.uncheck('#reduceMotion');
+  } else await follow.check();
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.waitForSelector('html[data-theme="dark"]');
+  await page.evaluate(() => { document.startViewTransition = undefined; });
+  await dialog.getByRole('radio', { name: '浅色' }).check();
+  assert.equal(await page.getAttribute('html', 'data-theme'), 'light');
+  assert.equal(await page.getAttribute('html', 'data-ripple'), null);
+  await page.reload();
+  await page.click('#btnAppearance');
+  assert.ok(await dialog.getByRole('radio', { name: '浅色' }).isChecked());
+});
+
+test('移动端连续慢帧降低画布分辨率，空闲和离开页面时释放资源', async t => {
+  const page = await open(t, { viewport: { width: 375, height: 812 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true, reducedMotion: 'no-preference' });
+  await start(page);
+  const sample = await page.evaluate(() => {
+    // 用固定的帧间隔模拟低帧率，不依赖测试机的实际绘图速度。
+    const callbacks = new Map();
+    let id = 0;
+    window.requestAnimationFrame = cb => { callbacks.set(++id, cb); return id; };
+    window.cancelAnimationFrame = key => callbacks.delete(key);
+    const frame = time => {
+      const pending = [...callbacks.values()];
+      callbacks.clear();
+      pending.forEach(cb => cb(time));
+    };
+    const canvas = document.querySelector('#motionLayer');
+    const button = document.querySelector('.btn-dice');
+    for (let i = 0; i < 30; i++) button.click();
+    const initial = canvas.width;
+    const tracks = document.getAnimations().filter(a => a.id === 'score-arrival').length;
+    for (const time of [10, 50, 90, 130]) frame(time);
+    const slow = canvas.width;
+    document.getAnimations().filter(a => a.id).forEach(a => a.finish());
+    frame(170);
+    const idle = canvas.hidden && !canvas.width && !callbacks.size;
+    button.click();
+    window.dispatchEvent(new Event('pagehide'));
+    const stopped = canvas.hidden && !canvas.width && !callbacks.size && !document.querySelector('.rolling');
+    window.dispatchEvent(new Event('pageshow'));
+    return { initial, slow, tracks, idle, stopped, value: document.querySelector('.round-input').value };
+  });
+  assert.ok(sample.initial <= 563 && sample.slow > 0 && sample.slow < sample.initial);
+  assert.ok(sample.tracks < 30 && sample.idle && sample.stopped);
+  assert.equal(sample.value, '31');
+  assert.deepEqual((await read(page)).draft, ['31', '0']);
+});
+
+test('连点、负分、连续提交撤销与共同获胜在开关动效和缺少增强 API 时存档一致', async t => {
+  const page = await open(t, { reducedMotion: 'no-preference' });
+  const players = [8, 16, 7].map(id => ({ name: '同名', id }));
+  const records = [];
+  for (const mode of ['on', 'off', 'fallback']) {
+    await seed(page, { version: 1, players, target: 50, rounds: [], draft: ['0', '0', '0'] });
+    await page.click('#btnRestoreSave');
+    const result = await page.evaluate(({ key, mode }) => {
+      if (mode === 'fallback') Element.prototype.animate = undefined;
+      const click = selector => document.querySelector(selector).click();
+      if (mode === 'off') {
+        click('#btnAppearance');
+        click('#reduceMotion');
+        document.querySelector('#appearanceDialog').close();
+      }
+      const log = [];
+      const save = () => log.push(JSON.parse(localStorage.getItem(key)));
+      for (let i = 0; i < 3; i++) click('.btn-dice');
+      click('.player-card:nth-child(2) [data-amount="3"]');
+      click('.player-card:nth-child(3) .btn-direction');
+      click('.player-card:nth-child(3) [data-amount="2"]');
+      click('#btnSubmitRound');
+      save();
+      click('.player-card:nth-child(3) [data-amount="5"]');
+      click('#btnSubmitRound');
+      click('#btnUndo');
+      save();
+      click('#btnSubmitRound');
+      document.querySelectorAll('.round-input').forEach((input, i) => {
+        input.value = ['47', '51', '48'][i];
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      click('#btnSubmitRound');
+      save();
+      const winners = [...document.querySelectorAll('.overlay-score')].map(el => el.textContent);
+      click('#btnDismissWin');
+      click('#btnUndo');
+      save();
+      click('#btnSubmitRound');
+      save();
+      return { log, winners, animated: !!document.querySelector('.celebrating') };
+    }, { key: gameKey, mode });
+    assert.equal(result.animated, mode === 'on');
+    assert.deepEqual(result.winners, ['50 分', '54 分', '51 分']);
+    assert.deepEqual(result.log[0].rounds[0].changes, [3, 3, -2]);
+    assert.deepEqual(result.log[2], result.log[4]);
+    records.push(result.log);
+    await page.evaluate(() => localStorage.removeItem('scorekeeper_display'));
+  }
+  assert.deepEqual(records[0], records[1]);
+  assert.deepEqual(records[0], records[2]);
+});
+
+test('浅深主题下 2–10 人横竖屏布局、热区和显示设置均在可用宽度内', async t => {
+  const page = await open(t, { isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
+  for (const [width, height] of [[320, 640], [640, 320], [1280, 800]]) {
+    await page.setViewportSize({ width, height });
+    for (const colorScheme of ['light', 'dark']) {
+      await page.emulateMedia({ colorScheme });
+      await page.waitForSelector('html[data-theme="' + colorScheme + '"]');
+      const errors = await page.evaluate(() => {
+        const problems = [];
+        const click = selector => document.querySelector(selector).click();
+        click('#btnAppearance');
+        const dialog = document.querySelector('#appearanceDialog');
+        if (dialog.scrollHeight > dialog.clientHeight || dialog.scrollWidth > dialog.clientWidth) problems.push('弹窗溢出');
+        const options = [...dialog.querySelectorAll('#theme input')];
+        if (options.some(el => el.offsetHeight < 44 || el.offsetWidth < 44)) problems.push('主题热区');
+        dialog.close();
+        for (let count = 2; count <= 10; count++) {
+          const field = document.querySelector('#playerCount');
+          field.value = String(count);
+          field.dispatchEvent(new Event('input', { bubbles: true }));
+          click('#btnStart');
+          document.querySelectorAll('.round-input').forEach((input, i) => {
+            input.value = i % 2 ? '46' : '40';
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+          });
+          click('#btnSubmitRound');
+          const cards = [...document.querySelectorAll('.player-card')];
+          if (document.documentElement.scrollWidth > innerWidth || cards.length !== count ||
+            cards.some(card => {
+              const buttons = [...card.querySelectorAll('.quick-actions button')];
+              return new Set(buttons.map(btn => btn.offsetTop)).size !== 1 ||
+                buttons.some(btn => btn.offsetWidth < 44 || btn.offsetHeight < 44);
+            })) problems.push(count);
+          click('#btnNewGame');
+          click('#btnConfirm');
+        }
+        return problems;
+      });
+      assert.deepEqual(errors, [], width + 'px ' + colorScheme);
+    }
+  }
 });

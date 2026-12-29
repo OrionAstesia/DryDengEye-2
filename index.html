@@ -699,14 +699,62 @@ body {
   --tint: var(--danger-light);
   --line: #843f52;
 }
-body, button, input, select, textarea { font-variant-numeric: tabular-nums; }
-button, input, select { touch-action: manipulation; }
-button, .setup input, select { min-height: 44px; }
+body, button, input, textarea { font-variant-numeric: tabular-nums; }
+button, input { touch-action: manipulation; }
+button, .setup input { min-height: 44px; }
 button, input, [tabindex] { scroll-margin-block: 16px 100px; }
 :focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
 :root[data-reduced] *, :root[data-reduced] *::before, :root[data-reduced] *::after {
   animation: none !important;
   transition: none !important;
+}
+:root[data-reduced] .player-progress[data-heat="60"] .ring-fill { stroke-width: 2.8; }
+:root[data-reduced] .player-card[data-heat="90"] .player-score { text-shadow: 0 0 6px #ffc54b99; }
+:root[data-paused] *, :root[data-paused] *::before, :root[data-paused] *::after {
+  animation-play-state: paused !important;
+}
+/* 新主题从所选控件向最远的屏幕角展开，旧主题在圆外保持原样。 */
+:root[data-ripple] * { transition: none !important; }
+:root[data-ripple]::view-transition { pointer-events: none; }
+:root[data-ripple]::view-transition-old(root),
+:root[data-ripple]::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+:root[data-ripple]::view-transition-new(root) {
+  animation: theme-reveal .52s cubic-bezier(.24,.67,.32,1) both;
+}
+@keyframes theme-reveal {
+  from { clip-path: circle(0 at var(--origin)); filter: brightness(1.3); }
+  to { clip-path: circle(var(--reach) at var(--origin)); filter: brightness(1); }
+}
+/* 将选中图标单独快照，碎纸或光晕只存在于过渡层，不增加常驻画布。 */
+:root[data-ripple] #theme input:checked + span svg { view-transition-name: theme-icon; }
+:root[data-ripple]::view-transition-group(theme-icon) { z-index: 1; }
+:root[data-ripple]::view-transition-image-pair(theme-icon) {
+  animation: paper-burst .48s ease-out both;
+}
+:root[data-ripple][data-theme="dark"]::view-transition-image-pair(theme-icon) {
+  border-radius: 50%;
+  animation-name: night-glow;
+}
+@keyframes paper-burst {
+  0% {
+    box-shadow: 0 0 10px #fff, 0 0 0 -8px transparent, 0 0 0 -7px transparent,
+                0 0 0 -7px transparent, 0 0 0 -8px transparent, 0 0 0 -8px transparent;
+  }
+  55% {
+    box-shadow: 0 0 24px 8px #fff8, -57px -26px 0 -8px #85aaff, -32px 47px 0 -7px #ffc662,
+                31px -42px 0 -7px #ffab90, 49px 18px 0 -8px #77dfce, -6px -64px 0 -8px #ffc662;
+  }
+  100% {
+    box-shadow: 0 0 24px transparent, -91px -32px 0 -9px transparent, -45px 78px 0 -9px transparent,
+                54px -62px 0 -9px transparent, 78px 36px 0 -9px transparent, -9px -91px 0 -9px transparent;
+  }
+}
+@keyframes night-glow {
+  0% { box-shadow: 0 0 6px 1px #baf6ffaa, 0 0 10px 0 #497affcc; }
+  100% { box-shadow: 0 0 30px 80px transparent, 0 0 40px 150px transparent; }
 }
 .title-row, .history-header {
   display: flex;
@@ -861,16 +909,71 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
   margin-top: 12px;
   cursor: pointer;
 }
-.option-row select, #copyText {
+#theme {
+  min-width: 0;
+  margin-top: 18px;
+  border: 0;
+}
+#theme .theme-options {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--soft);
+}
+#theme legend { text-align: left; padding-bottom: 8px; }
+#theme label { position: relative; }
+#theme input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+  opacity: 0;
+}
+#theme span {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 5px;
+  min-height: 68px;
+  border-radius: 10px;
+  color: var(--text-secondary);
+  font-size: .875rem;
+  font-weight: 600;
+}
+#theme svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+#theme input:hover + span { background: var(--bg); }
+#theme input:checked + span {
+  color: var(--primary-dark);
+  background: var(--card-bg);
+  box-shadow: inset 0 0 0 2px currentColor, var(--shadow);
+}
+#theme input:focus-visible + span { outline: 2px solid var(--primary); outline-offset: 2px; }
+.option-row input { width: 22px; height: 22px; accent-color: var(--accent); }
+@media (max-height: 390px) {
+  #appearanceDialog { padding: 10px 16px; max-height: calc(100dvh - 12px); }
+  #theme, #appearanceDialog :is(.option-row, .dialog-actions, p) { margin-top: 6px; }
+  #theme legend { padding-bottom: 3px; }
+  #theme span { min-height: 52px; gap: 1px; }
+  #theme svg { width: 18px; height: 18px; }
+}
+#copyText {
   background: var(--soft);
   color: var(--text);
   font: inherit;
   border: 1px solid var(--border);
   padding: 8px 12px;
   border-radius: 8px;
-}
-.option-row input { width: 22px; height: 22px; accent-color: var(--accent); }
-#copyText {
   width: 100%;
   height: min(240px, 40dvh);
   margin-top: 12px;
@@ -1154,13 +1257,26 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
 
 <dialog id="appearanceDialog" aria-labelledby="appearanceTitle">
   <h2 id="appearanceTitle">显示设置</h2>
-  <label class="option-row">主题
-    <select id="theme">
-      <option value="system">跟随系统</option>
-      <option value="light">浅色</option>
-      <option value="dark">深色</option>
-    </select>
-  </label>
+  <fieldset id="theme">
+    <legend>主题</legend>
+    <div class="theme-options">
+      <label><input type="radio" name="theme" value="system" checked>
+        <span><svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="2" y="4" width="20" height="13" rx="2"/><path d="M12 17v4m-4 0h8"/>
+        </svg>跟随系统</span>
+      </label>
+      <label><input type="radio" name="theme" value="light">
+        <span><svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>
+        </svg>浅色</span>
+      </label>
+      <label><input type="radio" name="theme" value="dark">
+        <span><svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/>
+        </svg>深色</span>
+      </label>
+    </div>
+  </fieldset>
   <label class="option-row">减少动态效果<input id="reduceMotion" type="checkbox"></label>
   <p id="motionHint" hidden>系统已开启减少动态效果。</p>
   <p id="appearanceWarning" role="status" hidden>显示设置仅在本次打开时生效。</p>
@@ -1431,6 +1547,7 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
     game = state;
     writeSaved(STORAGE_KEY, game);
     motion.stop();
+    clearCopyFeedback();
     return renderGameBoard();
   }
 
@@ -1769,6 +1886,28 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
     const arrival = 460;
     const turn = Math.PI * 2;
     let frame = 0;
+    let lastFrame = 0;
+    let slowFrames = 0;
+    let detail = 1;
+    let compact = false;
+
+    // 每段演出单独采样。连续慢帧才降低画质，期间不反复扩缩画布，也不改变动画时长。
+    function startSampling() {
+      compact = Math.min(innerWidth, innerHeight) < 600 || matchMedia('(pointer: coarse)').matches;
+      detail = compact ? .75 : 1;
+      lastFrame = slowFrames = 0;
+    }
+
+    /** @param {number} now */
+    function lowerDetail(now) {
+      const elapsed = now - lastFrame;
+      slowFrames = lastFrame && elapsed > 24 ? slowFrames + 1 : 0;
+      lastFrame = now;
+      if (slowFrames < 3 || detail <= .45) return false;
+      detail = Math.max(.45, detail - .2);
+      slowFrames = 0;
+      return true;
+    }
 
     /** @typedef {{spin: Animation, shadow: Animation, x: number, y: number, sign: number}} Roll */
     /** @type {Map<HTMLButtonElement, Roll>} */
@@ -1785,7 +1924,8 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
 
     /** @param {HTMLCanvasElement} layer @param {CanvasRenderingContext2D} pen @param {number} budget */
     function prepareCanvas(layer, pen, budget) {
-      const scale = Math.min(devicePixelRatio, 2, Math.sqrt(budget / (innerWidth * innerHeight)));
+      const scale = Math.min(devicePixelRatio, 2 * detail, Math.sqrt(budget / (innerWidth * innerHeight))) *
+        (detail < .6 ? .8 : 1);
       const width = Math.round(innerWidth * scale);
       const height = Math.round(innerHeight * scale);
       if (layer.width !== width || layer.height !== height) {
@@ -1796,8 +1936,16 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
       layer.hidden = false;
     }
 
+    /** @param {HTMLCanvasElement} layer */
+    function releaseCanvas(layer) {
+      if (layer.hidden) return;
+      layer.hidden = true;
+      layer.width = layer.height = 0;
+    }
+
     /** @param {CanvasRenderingContext2D} pen @param {number} elapsed @param {number} sign */
     function paint(pen, elapsed, sign) {
+      const dark = document.documentElement.dataset.theme === 'dark';
       const color = sign > 0 ? '#2684ff' : '#f43f5e';
       const light = sign > 0 ? '#80eaff' : '#ffb27b';
       pen.lineCap = 'round';
@@ -1808,7 +1956,7 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
         pen.translate(0, -18 * lift);
         pen.rotate(sign * t * Math.PI * 1.4);
         pen.scale(1, .84);
-        const r = 25 + 6 * lift;
+        const r = 25 + 6 * lift * detail;
         const tail = pen.createLinearGradient(0, -sign * r, r, 0);
         tail.addColorStop(0, color + '00');
         tail.addColorStop(.74, color);
@@ -1818,7 +1966,11 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
         glow.addColorStop(.28, light);
         glow.addColorStop(1, color + '00');
         pen.globalAlpha = lift;
-        pen.lineWidth = 2.2;
+        pen.lineWidth = dark ? 2.6 : 1.9;
+        if (dark) {
+          pen.shadowColor = color;
+          pen.shadowBlur = 8 * detail;
+        }
         for (let i = 0; i < 2; i++) {
           pen.rotate(Math.PI);
           pen.strokeStyle = tail;
@@ -1832,7 +1984,7 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
       }
 
       const t = Math.min(1, (elapsed - landing) / (duration - landing));
-      const radius = 17 + 33 * (1 - (1 - t) ** 3);
+      const radius = 17 + 33 * detail * (1 - (1 - t) ** 3);
       const halo = pen.createRadialGradient(0, 0, 0, 0, 0, radius);
       halo.addColorStop(0, color + '00');
       halo.addColorStop(.8, color + '55');
@@ -1846,14 +1998,28 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
       pen.arc(0, 0, radius, 0, turn);
       pen.stroke();
 
-      // 放射状火花带有短尾迹，向外减速并受重力下落。
-      for (let i = 0; i < 12; i++) {
-        const angle = turn * (i + .25) / 12;
-        const distance = 16 + (26 + (i * 17 % 29)) * t * (2 - t);
+      // 浅色纸屑翻转飘落，深色火花拖出发光尾迹。
+      const count = Math.round(12 * detail);
+      if (dark) {
+        pen.shadowColor = color;
+        pen.shadowBlur = 6 * detail;
+      }
+      for (let i = 0; i < count; i++) {
+        const angle = turn * (i + .25) / count;
+        const distance = 16 + (26 + (i * 17 % 29)) * detail * t * (2 - t);
         const dx = Math.cos(angle);
         const dy = Math.sin(angle);
         const y = dy * distance + 18 * t * t;
         pen.globalAlpha = 1 - t;
+        if (!dark) {
+          pen.save();
+          pen.translate(dx * distance, y);
+          pen.rotate(angle + t * 6);
+          pen.fillStyle = i % 3 ? color : light;
+          pen.fillRect(-2, -1.5, 4, 3 * Math.cos(i + t * 8));
+          pen.restore();
+          continue;
+        }
         pen.strokeStyle = i % 3 ? color : light;
         pen.lineWidth = 2.3 - t;
         pen.beginPath();
@@ -1878,12 +2044,14 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
       const head = point(t);
       const fade = Math.min(1, t * 9, (1 - t) * 7);
       pen.lineCap = 'round';
-      for (let i = 1; i <= 16; i++) {
-        const u = t - i * .022;
+      const count = Math.round(16 * detail);
+      const step = .35 / count;
+      for (let i = 1; i <= count; i++) {
+        const u = t - i * step;
         if (u < 0) break;
         const a = point(u);
-        const b = point(u + .022);
-        const strength = 1 - i / 17;
+        const b = point(u + step);
+        const strength = 1 - i / (count + 1);
         pen.globalAlpha = fade * strength;
         pen.strokeStyle = color;
         pen.lineWidth = 4 * strength;
@@ -1907,7 +2075,7 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
       pen.lineWidth = 4;
       pen.strokeStyle = '#fff';
       pen.shadowColor = color;
-      pen.shadowBlur = 9;
+      pen.shadowBlur = 9 * detail;
       const text = (delta > 0 ? '+' : '−') + Math.abs(delta);
       pen.strokeText(text, 0, 0);
       pen.shadowBlur = 0;
@@ -1925,8 +2093,10 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
       btn.classList.remove('rolling');
     }
 
-    function draw() {
+    /** @param {number} now */
+    function draw(now) {
       frame = 0;
+      if (ctx && lowerDetail(now)) prepareCanvas(canvas, ctx, 4000000);
       ctx?.clearRect(0, 0, innerWidth, innerHeight);
       for (const [btn, roll] of rolls) {
         const elapsed = Number(roll.spin.currentTime);
@@ -1953,12 +2123,15 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
         ctx.restore();
       }
       if (rolls.size || flights.size) frame = requestAnimationFrame(draw);
-      else canvas.hidden = true;
+      else releaseCanvas(canvas);
     }
 
     /** @param {Element} [scope] */
     function stop(scope = document.body) {
-      if (scope === document.body) endVictory();
+      if (scope === document.body) {
+        endVictory();
+        endRipple();
+      }
       for (const btn of rolls.keys()) {
         if (scope.contains(btn)) cancelRoll(btn);
       }
@@ -1968,8 +2141,7 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
       if (!rolls.size && !flights.size && frame) {
         cancelAnimationFrame(frame);
         frame = 0;
-        canvas.hidden = true;
-        ctx?.clearRect(0, 0, innerWidth, innerHeight);
+        releaseCanvas(canvas);
       }
       scope.getAnimations?.({ subtree: true }).forEach(animation => {
         if (animation.id) animation.cancel();
@@ -2043,8 +2215,16 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
         dx: target.left + 8 - x, dy: target.bottom - 3 - startY,
       });
       if (!frame) {
+        startSampling();
         if (ctx) prepareCanvas(canvas, ctx, 4000000);
         frame = requestAnimationFrame(draw);
+      }
+      // 极快连点只淘汰最早的可视轨迹，保留每次计分和最后一次抵达反馈。
+      while (flights.size > Math.ceil(18 * detail)) {
+        const first = flights.keys().next().value;
+        if (!first) break;
+        first.cancel();
+        flights.delete(first);
       }
     }
 
@@ -2220,8 +2400,8 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
     function goldArc(from, to, delay) {
       const dx = to.x - from.x;
       const dy = to.y - from.y;
-      const lift = Math.min(54, 23 + Math.abs(dx) * .09);
-      for (let i = 0; i < 12; i++) {
+      const lift = Math.min(54, 23 + Math.abs(dx) * .09) * detail;
+      for (let i = 0; i < Math.round(12 * detail); i++) {
         const dot = decoration('gold-spark', from.x, from.y);
         roundHistory.append(dot);
         const spread = Math.sin(i * 2.4) * 12;
@@ -2302,6 +2482,7 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
      *  @param {boolean} [undo] @param {HTMLElement} [removed] */
     function round(state, { scores, leaders }, changes, undo = false, removed) {
       if (!enabled()) return;
+      startSampling();
       tableX = tableWrap.scrollLeft;
       const deltas = changes.map(value => undo ? -value : value);
       const old = scores.map((score, i) => score - deltas[i]);
@@ -2377,11 +2558,8 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
       if (victoryFrame) cancelAnimationFrame(victoryFrame);
       victoryFrame = 0;
       winOverlay.classList.remove('celebrating');
-      for (const layer of [sky, front]) {
-        if (layer.hidden) continue;
-        layer.hidden = true;
-        layer.width = layer.height = 0;
-      }
+      releaseCanvas(sky);
+      releaseCanvas(front);
     }
 
     /** @param {CanvasRenderingContext2D} pen @param {number} age @param {number} index */
@@ -2389,13 +2567,14 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
       if (age < 0 || age >= 1) return;
       const x = innerWidth * (index % 2 ? .84 : .16);
       const y = innerHeight * (.15 + (index * .17 % .44));
-      const radius = Math.min(165, innerWidth * .24) * (index % 3 ? 1 : .8);
+      const radius = Math.min(165, innerWidth * .24) * (index % 3 ? 1 : .8) * (.6 + detail * .4);
       pen.save();
       pen.translate(x, y + 72 * age * age);
       pen.lineCap = 'round';
       pen.globalAlpha = (1 - age) ** 1.4;
-      for (let i = 0; i < 42; i++) {
-        const angle = turn * i / 42 + index;
+      const count = Math.round(42 * detail);
+      for (let i = 0; i < count; i++) {
+        const angle = turn * i / count + index;
         const r = radius * (.48 + .52 * (i * 17 % 23) / 23);
         const head = r * (1 - Math.exp(-3.6 * age));
         const tail = r * (1 - Math.exp(-3.6 * Math.max(0, age - .13)));
@@ -2416,7 +2595,7 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
     /** @param {CanvasRenderingContext2D} pen @param {Point} center @param {number} t */
     function shockwave(pen, center, t) {
       if (t < 0 || t > 1) return;
-      const r = 13 + (1 - (1 - t) ** 2) * Math.min(innerWidth * .45, 260);
+      const r = 13 + (1 - (1 - t) ** 2) * Math.min(innerWidth * .45, 260 * detail);
       pen.save();
       pen.translate(center.x, center.y);
       const rim = pen.createRadialGradient(0, 0, 0, 0, 0, r);
@@ -2456,15 +2635,16 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
       pen.save();
       pen.translate(center.x, center.y);
       pen.rotate(time * .22);
-      const reach = Math.hypot(innerWidth, innerHeight) * .68;
+      const reach = Math.hypot(innerWidth, innerHeight) * (.38 + .30 * detail);
       const rays = pen.createRadialGradient(0, 0, 0, 0, 0, reach);
       rays.addColorStop(0, '#ffdc8caa');
       rays.addColorStop(.54, '#ffbf4c24');
       rays.addColorStop(1, '#ffab2400');
       pen.fillStyle = rays;
       pen.globalAlpha = fade * .65;
-      for (let i = 0; i < 22; i++) {
-        pen.rotate(turn / 22);
+      const beams = Math.round(22 * detail);
+      for (let i = 0; i < beams; i++) {
+        pen.rotate(turn / beams);
         pen.beginPath();
         pen.moveTo(0, 0);
         pen.lineTo(reach, -reach * .025);
@@ -2481,7 +2661,7 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
      *  @param {DOMRect} panel @param {number} time */
     function ribbons(back, near, panel, time) {
       near.clearRect(0, 0, innerWidth, innerHeight);
-      const count = innerWidth < 600 ? 86 : 152;
+      const count = Math.round((compact ? 114 : 152) * detail);
       for (let i = 0; i < count; i++) {
         const age = time - .25 - (i % 5) * .055 - (i % 7 < 2 ? .85 : 0);
         if (age <= 0) continue;
@@ -2572,18 +2752,23 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
       prepareCanvas(sky, back, 1800000);
       prepareCanvas(front, near, 1300000);
       winOverlay.classList.add('celebrating');
-      function tick() {
+      /** @param {number} now */
+      function tick(now) {
         const time = Number(clock.currentTime) / 1000;
         if (!winOverlay.open || time >= 3 || clock.playState === 'idle' || clock.playState === 'finished') {
           endVictory();
           return;
         }
         if (!back || !near) return;
+        if (lowerDetail(now)) {
+          prepareCanvas(sky, back, 1800000);
+          prepareCanvas(front, near, 1300000);
+        }
         paintSky(back, time, cards, origins, center);
         ribbons(back, near, panel, time);
         victoryFrame = requestAnimationFrame(tick);
       }
-      tick();
+      tick(performance.now());
     }
 
     playersGrid.addEventListener('pointermove', e => {
@@ -2594,8 +2779,17 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
       btn.style.setProperty('--yaw', (e.offsetX / btn.clientWidth - 0.5) * 24 + 'deg');
     });
     window.addEventListener('resize', () => stop());
-    window.addEventListener('pagehide', () => stop());
-    document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); });
+    function suspend() {
+      document.documentElement.setAttribute('data-paused', '');
+      stop();
+      clearCopyFeedback();
+    }
+    window.addEventListener('pagehide', suspend);
+    window.addEventListener('pageshow', () => document.documentElement.toggleAttribute('data-paused', document.hidden));
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) suspend();
+      else document.documentElement.removeAttribute('data-paused');
+    });
     return { roll, stop, round, captureRow, diceColors, direction, feedback };
   })();
 
@@ -2767,40 +2961,82 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
   // ==================== 显示设置 ====================
   const appearance = $('#btnAppearance');
   const appearanceDialog = dialogById('appearanceDialog');
-  const theme = /** @type {HTMLSelectElement} */ ($('#theme'));
+  const themes = Array.from($('#theme').querySelectorAll('input'));
   const reduceMotion = /** @type {HTMLInputElement} */ ($('#reduceMotion'));
   const darkMode = matchMedia('(prefers-color-scheme: dark)');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const APPEARANCE_KEY = 'scorekeeper_display';
 
-  function applyAppearance() {
-    const root = document.documentElement;
-    const systemTheme = darkMode.matches ? 'dark' : 'light';
-    root.dataset.theme = theme.value === 'system' ? systemTheme : theme.value;
+  const root = document.documentElement;
+  /** @type {ViewTransition | undefined} */
+  let ripple;
+
+  function endRipple(skip = true) {
+    if (!ripple) return;
+    if (skip) ripple.skipTransition();
+    ripple = undefined;
+    root.removeAttribute('data-ripple');
+    root.style.removeProperty('--origin');
+    root.style.removeProperty('--reach');
+  }
+
+  function selectedTheme() {
+    return themes.find(input => input.checked)?.value ?? 'system';
+  }
+
+  function resolvedTheme() {
+    const value = selectedTheme();
+    return value === 'system' ? (darkMode.matches ? 'dark' : 'light') : value;
+  }
+
+  /** @param {HTMLInputElement} [source] */
+  function applyAppearance(source) {
+    endRipple();
     root.toggleAttribute('data-reduced', reduced.matches || reduceMotion.checked);
     if (root.hasAttribute('data-reduced')) motion.stop();
     $('#motionHint').hidden = !reduced.matches;
+    const resolved = resolvedTheme();
+    if (!source || resolved === root.dataset.theme || document.hidden || root.hasAttribute('data-reduced') ||
+        typeof document.startViewTransition !== 'function') {
+      root.dataset.theme = resolved;
+      return;
+    }
+    const box = source.getBoundingClientRect();
+    const x = box.left + box.width / 2;
+    const y = box.top + box.height / 2;
+    const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+    root.style.setProperty('--origin', `${x}px ${y}px`);
+    root.style.setProperty('--reach', Math.ceil(radius) + 'px');
+    root.setAttribute('data-ripple', '');
+    // 快速连切时，被跳过的回调也只读取当前选项。
+    const active = document.startViewTransition(() => { root.dataset.theme = resolvedTheme(); });
+    ripple = active;
+    active.ready.catch(() => {}); // skipTransition 会拒绝 ready。
+    active.finished.then(() => { if (ripple === active) endRipple(false); });
   }
 
   function initAppearance() {
     try {
       const pref = JSON.parse(localStorage.getItem(APPEARANCE_KEY) || '{}');
-      if (['dark', 'light'].includes(pref.theme)) theme.value = pref.theme;
+      const saved = themes.find(input => input.value === pref.theme);
+      if (saved) saved.checked = true;
       reduceMotion.checked = pref.reduceMotion === true;
     } catch {
       $('#appearanceWarning').hidden = false;
     }
     applyAppearance();
-    darkMode.addEventListener('change', applyAppearance);
-    reduced.addEventListener('change', applyAppearance);
+    darkMode.addEventListener('change', () => { if (selectedTheme() === 'system') applyAppearance(); });
+    reduced.addEventListener('change', () => applyAppearance());
   }
 
   appearance.addEventListener('click', () => appearanceDialog.showModal());
-  appearanceDialog.addEventListener('change', () => {
-    applyAppearance();
+  appearanceDialog.addEventListener('close', () => endRipple());
+  appearanceDialog.addEventListener('change', e => {
+    const source = e.target;
+    applyAppearance(source instanceof HTMLInputElement && source.name === 'theme' ? source : undefined);
     try {
       localStorage.setItem(APPEARANCE_KEY, JSON.stringify({
-        theme: theme.value, reduceMotion: reduceMotion.checked,
+        theme: selectedTheme(), reduceMotion: reduceMotion.checked,
       }));
       $('#appearanceWarning').hidden = true;
     } catch {
@@ -2825,16 +3061,27 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
 
   const copyDialog = dialogById('copyDialog');
   const copyText = /** @type {HTMLTextAreaElement} */ ($('#copyText'));
+  let copyTimer = 0;
+  let copyRequest = 0;
+  function clearCopyFeedback() {
+    copyRequest++;
+    clearTimeout(copyTimer);
+    document.querySelectorAll('.btn-copy').forEach(button => {
+      if (button.textContent === '已复制') button.textContent = '复制战绩';
+    });
+  }
   document.querySelectorAll('.btn-copy').forEach(button => {
-    let resetTimer = 0;
     button.addEventListener('click', async () => {
+      clearCopyFeedback();
+      const request = copyRequest;
       const text = formatResults(game);
       try {
         await navigator.clipboard.writeText(text);
+        if (request !== copyRequest) return;
         button.textContent = '已复制';
-        clearTimeout(resetTimer);
-        resetTimer = window.setTimeout(() => { button.textContent = '复制战绩'; }, 1800);
+        copyTimer = window.setTimeout(clearCopyFeedback, 1800);
       } catch {
+        if (request !== copyRequest) return;
         copyText.value = text;
         copyDialog.showModal();
         copyText.select();
@@ -2863,6 +3110,7 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
   winOverlay.addEventListener('close', () => {
     if (winOverlay.open || !btnSubmitRound.disabled) return;
     motion.stop();
+    clearCopyFeedback();
     btnUndo.focus({ preventScroll: true });
   });
 
@@ -2915,6 +3163,7 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
 
   function goToSetup() {
     motion.stop();
+    clearCopyFeedback();
     writeSaved(STORAGE_KEY, null);
     fillSetup({ names: game.players.map(player => player.name), target: game.target });
     saveSetup();
