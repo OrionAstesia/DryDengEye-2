@@ -245,6 +245,10 @@ body {
   gap: 12px;
   margin-bottom: 16px;
 }
+/* 让骰子的点、面和棱边能在两套主题色之间平滑过渡。 */
+@property --ink { syntax: "<color>"; inherits: true; initial-value: #1d4ed8; }
+@property --tint { syntax: "<color>"; inherits: true; initial-value: #eff6ff; }
+@property --line { syntax: "<color>"; inherits: true; initial-value: #bfdbfe; }
 .player-card {
   --ink: var(--primary-dark);
   --tint: #eff6ff;
@@ -334,13 +338,27 @@ body {
   border-radius: 10px;
 }
 .btn-direction {
+  position: relative;
   display: grid;
   place-items: center;
   border: none;
   color: inherit;
   background: transparent;
 }
-.deduct .plus-stroke { display: none; }
+.direction-wave {
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  pointer-events: none;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+  background: radial-gradient(transparent 45%, currentColor);
+  box-shadow: 0 0 6px currentColor;
+  opacity: 0;
+}
+.direction-ring, .plus-stroke { transform-origin: center; }
+.deduct .direction-ring { transform: rotate(180deg); }
+.deduct .plus-stroke { transform: scaleY(0); opacity: 0; }
 .round-input {
   min-width: 0;
   width: 100%;
@@ -1400,9 +1418,10 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
             <div class="round-input-group">
               <button class="btn-direction" data-action="direction" data-idx="${i}" aria-label="扣分模式"
                 ${isLocked ? 'disabled' : ''}>
+                <span class="direction-wave" aria-hidden="true"></span>
                 <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                   stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M20.5 8A9.5 9.5 0 1 0 21 15 M20.5 3.5V8H16"/>
+                  <path class="direction-ring" d="M20.5 8A9.5 9.5 0 1 0 21 15 M20.5 3.5V8H16"/>
                   <path d="M8 12h8"/><path class="plus-stroke" d="M12 8v8"/>
                 </svg>
               </button>
@@ -1521,12 +1540,18 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
     const ctx = canvas.getContext('2d');
     const landing = 340;
     const duration = landing + 360;
+    const launch = 85;
+    const arrival = 460;
     const turn = Math.PI * 2;
     let frame = 0;
 
     /** @typedef {{spin: Animation, shadow: Animation, x: number, y: number, sign: number}} Roll */
     /** @type {Map<HTMLButtonElement, Roll>} */
     const rolls = new Map();
+    // 每次点击都有独立的飞行时钟，同一颗骰子重新翻滚也不会截断前一条光轨。
+    /** @typedef {{input: HTMLInputElement, delta: number, x: number, y: number, dx: number, dy: number}} Flight */
+    /** @type {Map<Animation, Flight>} */
+    const flights = new Map();
 
     function enabled() {
       return !document.hidden && !document.documentElement.hasAttribute('data-reduced') &&
@@ -1613,6 +1638,58 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
       }
     }
 
+    /** @param {CanvasRenderingContext2D} pen @param {Flight} flight @param {number} t */
+    function paintFlight(pen, { delta, dx, dy }, t) {
+      const color = delta > 0 ? '#1677ff' : '#ef3453';
+      const light = delta > 0 ? '#8cf6ff' : '#ffca8c';
+      // 二次贝塞尔曲线。靠近输入框的骰子向左绕行，避开最新草稿。
+      const controlX = .3 * dx - Math.max(0, 105 - dx);
+      const controlY = dy - 52 - dx * .08;
+      /** @param {number} u */
+      const point = u => ({
+        x: 2 * (1 - u) * u * controlX + u * u * dx,
+        y: 2 * (1 - u) * u * controlY + u * u * dy,
+      });
+      const head = point(t);
+      const fade = Math.min(1, t * 9, (1 - t) * 7);
+      pen.lineCap = 'round';
+      for (let i = 1; i <= 16; i++) {
+        const u = t - i * .022;
+        if (u < 0) break;
+        const a = point(u);
+        const b = point(u + .022);
+        const strength = 1 - i / 17;
+        pen.globalAlpha = fade * strength;
+        pen.strokeStyle = color;
+        pen.lineWidth = 4 * strength;
+        pen.beginPath();
+        pen.moveTo(a.x, a.y);
+        pen.lineTo(b.x, b.y);
+        pen.stroke();
+        pen.fillStyle = i % 3 ? light : color;
+        pen.beginPath();
+        pen.arc(a.x, a.y + Math.sin(i * 13 + t * 8) * (4 + i), .6 + strength, 0, turn);
+        pen.fill();
+      }
+      pen.translate(head.x, head.y);
+      pen.globalAlpha = fade;
+      const scale = .55 + .45 * Math.min(1, t * 5, (1 - t) * 5);
+      pen.scale(scale, scale);
+      pen.font = '900 21px Arial, sans-serif';
+      pen.textAlign = 'center';
+      pen.textBaseline = 'middle';
+      pen.lineJoin = 'round';
+      pen.lineWidth = 4;
+      pen.strokeStyle = '#fff';
+      pen.shadowColor = color;
+      pen.shadowBlur = 9;
+      const text = (delta > 0 ? '+' : '−') + Math.abs(delta);
+      pen.strokeText(text, 0, 0);
+      pen.shadowBlur = 0;
+      pen.fillStyle = delta > 0 ? '#1454de' : '#d71944';
+      pen.fillText(text, 0, 0);
+    }
+
     /** @param {HTMLButtonElement} btn */
     function cancelRoll(btn) {
       const roll = rolls.get(btn);
@@ -1638,7 +1715,19 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
         paint(ctx, elapsed, roll.sign);
         ctx.restore();
       }
-      if (rolls.size) frame = requestAnimationFrame(draw);
+      for (const [clock, flight] of flights) {
+        const elapsed = Number(clock.currentTime);
+        if (elapsed >= arrival || clock.playState === 'idle' || !flight.input.isConnected) {
+          flights.delete(clock);
+          continue;
+        }
+        if (!ctx || elapsed < launch) continue;
+        ctx.save();
+        ctx.translate(flight.x - scrollX, flight.y - scrollY);
+        paintFlight(ctx, flight, (elapsed - launch) / (arrival - launch));
+        ctx.restore();
+      }
+      if (rolls.size || flights.size) frame = requestAnimationFrame(draw);
       else canvas.hidden = true;
     }
 
@@ -1647,24 +1736,29 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
       for (const btn of rolls.keys()) {
         if (scope.contains(btn)) cancelRoll(btn);
       }
-      if (!rolls.size && frame) {
+      for (const [clock, flight] of flights) {
+        if (scope.contains(flight.input)) flights.delete(clock);
+      }
+      if (!rolls.size && !flights.size && frame) {
         cancelAnimationFrame(frame);
         frame = 0;
         canvas.hidden = true;
         ctx?.clearRect(0, 0, innerWidth, innerHeight);
       }
-      scope.querySelectorAll('.player-score').forEach(el => {
-        el.getAnimations?.().forEach(animation => animation.cancel());
+      scope.getAnimations?.({ subtree: true }).forEach(animation => {
+        if (animation.id) animation.cancel();
       });
     }
 
-    /** @param {HTMLButtonElement} btn @param {number} delta */
-    function roll(btn, delta) {
+    /** @param {HTMLButtonElement} btn @param {HTMLInputElement} input @param {number} delta */
+    function roll(btn, input, delta) {
       if (!enabled() || !delta) return;
       const cube = btn.querySelector('.dice-cube');
       const base = btn.querySelector('.dice-shadow');
       if (!cube || !base) return;
       cancelRoll(btn);
+      // 颜色波尚未传到时，已点击的骰子立即使用新方向的颜色。
+      btn.getAnimations?.().find(a => a.id === 'dice-color')?.cancel();
       const sign = Math.sign(delta);
       const yaw = delta % 2 ? 1 : -1;
       // 触地后沿翻滚方向弹起，再反向摆过正面一次，最后回到所选点数。
@@ -1689,6 +1783,9 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
         transform: `translateY(${y}px) rotateX(${-sign * xAngle}deg) rotateY(${yaw * yAngle}deg) rotateZ(${yaw * zAngle}deg) scale(${scale})`,
       }));
       const box = btn.getBoundingClientRect();
+      const target = input.getBoundingClientRect();
+      const x = box.left + box.width / 2;
+      const y = box.top + box.height / 2;
       const spin = cube.animate(frames, { duration, id: 'dice-roll' });
       const shadow = base.animate([
         { opacity: 1, transform: 'scale(1)' },
@@ -1701,15 +1798,83 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
         { opacity: 1, transform: 'scale(1)' },
       ], { duration, id: 'dice-shadow' });
       btn.classList.add('rolling');
-      rolls.set(btn, {
-        spin, shadow, sign,
-        x: scrollX + box.left + box.width / 2,
-        y: scrollY + box.top + box.height / 2,
+      rolls.set(btn, { spin, shadow, sign, x: scrollX + x, y: scrollY + y });
+      // 只滚动输入框内的最新数字，保持按钮、边框与焦点不动。
+      const glow = sign > 0 ? '#38aaff' : '#ff5473';
+      const clock = input.animate([
+        { paddingTop: sign > 0 ? '18px' : '0', paddingBottom: sign < 0 ? '18px' : '0',
+          boxShadow: `inset 1px 0 var(--line), 0 0 0 2px ${glow}, 0 0 16px 3px ${glow}` },
+        { paddingTop: sign < 0 ? '5px' : '0', paddingBottom: sign > 0 ? '5px' : '0',
+          boxShadow: `inset 1px 0 var(--line), 0 0 0 1px ${glow}, 0 0 9px ${glow}`, offset: .5 },
+        { paddingTop: '0', paddingBottom: '0', boxShadow: 'inset 1px 0 var(--line)' },
+      ], { id: 'score-arrival', delay: arrival, duration: 230, easing: 'ease-out' });
+      const startY = y - 15;
+      flights.set(clock, {
+        input, delta, x: scrollX + x, y: scrollY + startY,
+        dx: target.left + 8 - x, dy: target.bottom - 3 - startY,
       });
       if (!frame) {
         prepareCanvas();
         frame = requestAnimationFrame(draw);
       }
+    }
+
+    /** @param {Element} card */
+    function diceColors(card) {
+      // 连续反转时从每颗骰子此刻的实际颜色出发。
+      return Array.from(card.querySelectorAll('.btn-dice'), die => {
+        const style = getComputedStyle(die);
+        return {
+          '--ink': style.getPropertyValue('--ink'),
+          '--tint': style.getPropertyValue('--tint'),
+          '--line': style.getPropertyValue('--line'),
+        };
+      });
+    }
+
+    /** @param {Element} card @param {ReturnType<typeof diceColors>} colors */
+    function direction(card, colors) {
+      if (!enabled()) return;
+      const deduct = card.classList.contains('deduct');
+      const angle = deduct ? 0 : 180;
+      card.querySelector('.direction-ring')?.animate([
+        { transform: `rotate(${angle}deg)` },
+        { transform: `rotate(${deduct ? 192 : -12}deg)`, offset: .72 },
+        { transform: `rotate(${180 - angle}deg)` },
+      ], { id: 'direction-turn', duration: 330, easing: 'ease-in-out' });
+      card.querySelector('.plus-stroke')?.animate({
+        transform: deduct ? ['scaleY(1)', 'scaleY(0)'] : ['scaleY(0)', 'scaleY(1)'],
+        opacity: deduct ? [1, 0] : [0, 1],
+      }, { id: 'direction-sign', duration: 200, easing: 'ease-in-out' });
+      card.querySelector('.direction-wave')?.animate([
+        { transform: 'scale(.55)', opacity: .85 },
+        { transform: 'scale(2.4)', opacity: .26, offset: .55 },
+        { transform: 'scale(4.6)', opacity: 0 },
+      ], { id: 'direction-wave', duration: 350, easing: 'ease-out' });
+      card.querySelectorAll('.btn-dice').forEach((die, i) => {
+        die.animate([colors[i], {}], {
+          id: 'dice-color', delay: (colors.length - i - 1) * 40, duration: 190,
+          fill: 'backwards', easing: 'ease-in-out',
+        });
+      });
+    }
+
+    /** @param {HTMLInputElement} input @param {'reset'|'edit'|'error'} kind */
+    function feedback(input, kind) {
+      const card = input.closest('.player-card');
+      if (card) stop(card);
+      if (!enabled()) return;
+      const color = kind === 'error' ? 'var(--danger)' : 'var(--ink)';
+      const intensity = kind === 'edit' ? 1 : 2;
+      /** @type {PropertyIndexedKeyframes} */
+      const frames = {
+        boxShadow: [`inset 1px 0 var(--line), 0 0 0 ${intensity}px ${color}`, 'inset 1px 0 var(--line)'],
+      };
+      if (kind === 'error') frames.textIndent = ['0', '-8px', '8px', '-4px', '0'];
+      if (kind === 'reset') frames.fontSize = ['1rem', '1.4rem', '1.25rem'];
+      input.animate(frames, {
+        id: 'draft-' + kind, duration: kind === 'edit' ? 150 : 230, easing: 'ease-out',
+      });
     }
 
     /** @param {number[]} changes */
@@ -1733,7 +1898,7 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
     window.addEventListener('resize', () => stop());
     window.addEventListener('pagehide', () => stop());
     document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); });
-    return { roll, stop, scores };
+    return { roll, stop, scores, diceColors, direction, feedback };
   })();
 
   /** @param {string} str */
@@ -1784,6 +1949,7 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
     if (!btn || btn.disabled || !card || !input) return;
     const deduct = card.classList.contains('deduct');
     const before = parseRoundScore(game.draft[Number(input.dataset.idx)]);
+    let colors;
     if (btn.dataset.action === 'round-reset') {
       input.value = '0';
       setDirection(card, false);
@@ -1794,6 +1960,7 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
       }
       if (btn.dataset.action === 'direction') {
         // 切换只影响本轮，零分时保留方向但不生成“-0”草稿。
+        colors = motion.diceColors(card);
         setDirection(card, !deduct);
         input.value = String(-before);
       } else {
@@ -1810,11 +1977,19 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
     }
     updateDraft(input);
     if (btn.dataset.action === 'round-add' && before !== null) {
-      motion.roll(btn, Number(input.value) - before);
-    } else {
+      motion.roll(btn, input, Number(input.value) - before);
+    } else if (colors) {
       motion.stop(card);
+      motion.direction(card, colors);
+    } else {
+      motion.feedback(input, 'reset');
     }
   });
+
+  // reportValidity 的 invalid 事件不冒泡，统一捕获骰子越界和提交校验失败。
+  playersGrid.addEventListener('invalid', e => {
+    if (e.target instanceof HTMLInputElement) motion.feedback(e.target, 'error');
+  }, true);
 
   playersGrid.addEventListener('input', function (e) {
     const input = e.target;
@@ -1833,7 +2008,7 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
       }
     }
     updateDraft(input);
-    motion.stop(card);
+    motion.feedback(input, input.validity.valid ? 'edit' : 'error');
   });
 
   playersGrid.addEventListener('keydown', function (e) {

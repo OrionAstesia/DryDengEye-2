@@ -616,18 +616,132 @@ test('快速连点先保存再播放，同一骰子不排队，翻滚中提交�
   assert.deepEqual((await read(page)).draft, ['999', '0']);
 });
 
+test('同一骰子连点可叠加带符号的飞分，抵达时按方向滚动最新草稿', async t => {
+  const page = await open(t, { reducedMotion: 'no-preference' });
+  await start(page);
+  for (const deduct of [false, true]) {
+    const sample = await page.evaluate(async deduct => {
+      const card = document.querySelector('.player-card');
+      const input = card.querySelector('input');
+      const btn = card.querySelector('[data-amount="5"]');
+      const pen = document.querySelector('#motionLayer').getContext('2d');
+      const labels = [];
+      const draw = pen.fillText;
+      pen.fillText = function(text, ...args) {
+        labels.push(text);
+        draw.call(this, text, ...args);
+      };
+      if (deduct) card.querySelector('.btn-direction').click();
+      btn.click();
+      btn.click();
+      const latest = input.value;
+      const arrivals = input.getAnimations().filter(a => a.id === 'score-arrival');
+      arrivals.forEach((a, i) => { a.pause(); a.currentTime = 300 - i * 110; });
+      await new Promise(requestAnimationFrame);
+      pen.fillText = draw;
+      for (const a of arrivals) a.currentTime = a.effect.getTiming().delay + 10;
+      const style = getComputedStyle(input);
+      const shift = parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+      const flash = style.boxShadow;
+      arrivals.forEach(a => a.finish());
+      return { labels, latest, shift, flashed: flash !== style.boxShadow, rest: input.value, count: arrivals.length };
+    }, deduct);
+    assert.equal(sample.count, 2);
+    assert.deepEqual(sample.labels, deduct ? ['−5', '−5'] : ['+5', '+5']);
+    assert.equal(sample.latest, deduct ? '-20' : '10');
+    assert.equal(sample.rest, sample.latest);
+    assert.equal((await read(page)).draft[0], sample.latest);
+    assert.ok(deduct ? sample.shift < 0 : sample.shift > 0);
+    assert.ok(sample.flashed);
+  }
+});
+
+test('加扣方向立即保存，环形箭头与竖线翻转，五颗骰子从近到远变色', async t => {
+  const page = await open(t, { reducedMotion: 'no-preference', colorScheme: 'dark' });
+  await start(page);
+  await page.fill('#round-0', '12');
+  for (const deduct of [true, false]) {
+    const sample = await page.evaluate(key => {
+      const card = document.querySelector('.player-card');
+      const dice = [...card.querySelectorAll('.btn-dice')];
+      const ink = el => getComputedStyle(el).color;
+      const before = ink(dice[0]);
+      card.querySelector('.btn-direction').click();
+      const draft = JSON.parse(localStorage.getItem(key)).draft;
+      const animations = card.getAnimations({ subtree: true }).filter(a => a.id);
+      animations.forEach(a => { a.pause(); a.currentTime = 140; });
+      const wave = parseFloat(getComputedStyle(card.querySelector('.direction-wave')).opacity);
+      const mid = dice.map(ink);
+      const sign = card.querySelector('.plus-stroke');
+      const stroke = parseFloat(getComputedStyle(sign).opacity);
+      animations.forEach(a => a.finish());
+      return {
+        draft, before, mid, wave, stroke, after: dice.map(ink),
+        end: Math.max(...animations.map(a => a.effect.getComputedTiming().endTime)),
+        vertical: getComputedStyle(sign).opacity,
+        rotation: new DOMMatrix(getComputedStyle(card.querySelector('.direction-ring')).transform).m11,
+      };
+    }, gameKey);
+    assert.deepEqual(sample.draft, [deduct ? '-12' : '12', '0']);
+    assert.equal(sample.end, 350);
+    assert.ok(sample.wave > 0 && sample.stroke > 0 && sample.stroke < 1);
+    assert.equal(sample.mid[0], sample.before);
+    assert.notEqual(sample.mid[4], sample.before);
+    assert.equal(new Set(sample.after).size, 1);
+    assert.notEqual(sample.after[0], sample.before);
+    assert.equal(sample.vertical, deduct ? '0' : '1');
+    assert.equal(sample.rotation, deduct ? -1 : 1);
+  }
+});
+
+test('手输、归零和校验失败只给局部反馈，保留其他玩家的飞分', async t => {
+  const page = await open(t, { reducedMotion: 'no-preference' });
+  await start(page);
+  const result = await page.evaluate(() => {
+    const [card, other] = document.querySelectorAll('.player-card');
+    const input = card.querySelector('input');
+    const click = selector => card.querySelector(selector).click();
+    const ids = () => card.getAnimations({ subtree: true }).map(a => a.id).filter(Boolean);
+    const edit = value => {
+      input.value = value;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    other.querySelector('.btn-dice').click();
+    click('.btn-dice');
+    edit('998');
+    const manual = ids();
+    click('[data-amount="5"]');
+    const overflow = [input.value, ids()];
+    click('.btn-reset-round');
+    const reset = [input.value, ids()];
+    edit('1.5');
+    document.querySelector('#btnSubmitRound').click();
+    const invalid = [input.value, ids()];
+    return { manual, overflow, reset, invalid,
+      otherFlying: other.querySelector('input').getAnimations().some(a => a.id === 'score-arrival') };
+  });
+  assert.deepEqual(result.manual, ['draft-edit']);
+  assert.deepEqual(result.overflow, ['998', ['draft-error']]);
+  assert.deepEqual(result.reset, ['0', ['draft-reset']]);
+  assert.deepEqual(result.invalid, ['1.5', ['draft-error']]);
+  assert.ok(result.otherFlying);
+  assert.deepEqual((await read(page)).draft, ['1.5', '1']);
+});
+
 test('减少动态效果实时取消动画，动画接口不可用时仍可计分', async t => {
   const page = await open(t, { reducedMotion: 'no-preference' });
   await start(page);
   await page.evaluate(() => {
+    document.querySelectorAll('.btn-direction')[1].click();
     document.querySelector('.btn-dice').click();
-    document.getAnimations().filter(a => a.id === 'dice-roll').forEach(a => a.pause());
+    document.getAnimations().filter(a => a.id).forEach(a => a.pause());
   });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.waitForSelector('html[data-reduced]');
   await page.locator('#motionLayer').waitFor({ state: 'hidden' });
   await page.locator('.btn-dice').first().press('Space');
   assert.equal(await page.locator('.rolling').count(), 0);
+  assert.equal(await page.evaluate(() => document.getAnimations().filter(a => a.id).length), 0);
   assert.deepEqual((await read(page)).draft, ['2', '0']);
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.waitForSelector('html:not([data-reduced])');
