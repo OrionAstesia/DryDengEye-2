@@ -403,7 +403,7 @@ body {
 .dice-tilt {
   /* 离开时只有角度越过原点一次，高度和大小先平稳复位。 */
   transform: perspective(280px) translateZ(-19px) rotateX(0deg) rotateY(0deg);
-  transition: transform .26s cubic-bezier(.24, .72, .38, 2.8),
+  transition: transform .26s cubic-bezier(.24, .72, .38, 4.0),
               translate .18s ease-out, scale .18s ease-out;
 }
 @media (hover: hover) {
