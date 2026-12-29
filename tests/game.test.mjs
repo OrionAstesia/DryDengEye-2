@@ -445,7 +445,7 @@ test('显示设置跟随系统并单独保存，减少动态效果同时关闭�
   await page.keyboard.press('Escape');
   assert.deepEqual(await draft(page), ['7', '0']);
   await page.click('#btnSubmitRound');
-  assert.equal(await page.locator('.bump').count(), 0);
+  assert.equal(await page.evaluate(() => document.getAnimations().filter(a => a.id === 'score-bump').length), 0);
 });
 
 test('战绩复制只含已提交总分，结算标记每位胜者，剪贴板被拒绝时可手动复制', async t => {
@@ -481,4 +481,118 @@ test('战绩复制只含已提交总分，结算标记每位胜者，剪贴板�
   assert.ok(await page.isVisible('#winOverlay'));
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => document.activeElement.id === 'btnUndo');
+});
+
+test('六面骰子按指定点数落地，蓝红特效不遮挡按钮或抢焦点', async t => {
+  const page = await open(t, { reducedMotion: 'no-preference' });
+  await start(page);
+  const dice = page.locator('.player-card').first().locator('.btn-dice');
+  const faces = await dice.evaluateAll(buttons => buttons.map(btn =>
+    [...btn.querySelectorAll('.dice-face')].map(face => face.querySelectorAll('.dot').length)));
+  assert.deepEqual(faces.map(values => values[0]), [1, 2, 3, 4, 5]);
+  for (const [front, right, back, left, top, bottom] of faces) {
+    assert.deepEqual([front + back, right + left, top + bottom], [7, 7, 7]);
+  }
+  const layer = page.locator('#motionLayer');
+  assert.equal(await layer.getAttribute('aria-hidden'), 'true');
+  assert.equal(await layer.evaluate(el => getComputedStyle(el).pointerEvents), 'none');
+
+  const one = dice.first();
+  await one.hover({ position: { x: 36, y: 8 } });
+  assert.ok(await one.evaluate(btn => parseFloat(btn.style.getPropertyValue('--yaw')) > 0));
+  await page.mouse.down();
+  await page.waitForFunction(() => {
+    const tilt = document.querySelector('.dice-tilt');
+    return new DOMMatrix(getComputedStyle(tilt).transform).m11 < .94;
+  });
+  await page.mouse.up();
+  await page.mouse.move(0, 0);
+  await layer.waitFor({ state: 'hidden' });
+  assert.deepEqual(await draft(page), ['1', '0']);
+  await page.click('.btn-reset-round');
+
+  // 固定动画时刻采样画布，避免依赖浏览器帧率或截图时机。
+  for (const deduct of [false, true]) {
+    if (deduct) await page.click('.btn-direction');
+    const sample = await dice.last().evaluate(async btn => {
+      const canvas = document.querySelector('#motionLayer');
+      const box = btn.getBoundingClientRect();
+      const cube = btn.querySelector('.dice-cube');
+      btn.focus();
+      btn.click();
+      const spin = cube.getAnimations()[0];
+      spin.pause();
+      spin.currentTime = 115;
+      await new Promise(requestAnimationFrame);
+      const tilted = !new DOMMatrix(getComputedStyle(cube).transform).is2D;
+      spin.currentTime = 400;
+      await new Promise(requestAnimationFrame);
+      const x = box.left + box.width / 2;
+      const y = box.top + box.height / 2;
+      const pixels = canvas.getContext('2d').getImageData(x - 48, y - 48, 96, 96).data;
+      let color = 0;
+      for (let i = 0; i < pixels.length; i += 4) color += (pixels[i] - pixels[i + 2]) * pixels[i + 3];
+      spin.finish();
+      return { tilted, color, focused: document.activeElement === btn, hit: document.elementFromPoint(x, y) === btn };
+    });
+    assert.ok(sample.tilted && sample.focused && sample.hit);
+    assert.ok(deduct ? sample.color > 0 : sample.color < 0);
+    await layer.waitFor({ state: 'hidden' });
+    assert.equal(await dice.last().locator('.dice-cube').evaluate(el => getComputedStyle(el).transform), 'none');
+  }
+  assert.deepEqual(await draft(page), ['-10', '0']);
+});
+
+test('快速连点先保存再播放，同一骰子不排队，翻滚中提交和撤销不丢分', async t => {
+  const page = await open(t, { reducedMotion: 'no-preference' });
+  await start(page);
+  const result = await page.evaluate(key => {
+    const saved = () => JSON.parse(localStorage.getItem(key));
+    const original = Element.prototype.animate;
+    const atStart = [];
+    Element.prototype.animate = function(frames, options) {
+      if (options.id === 'dice-roll') atStart.push(saved().draft[0]);
+      return original.call(this, frames, options);
+    };
+    const buttons = document.querySelectorAll('.player-card:first-child .btn-dice');
+    for (let i = 0; i < 10; i++) buttons[2].click();
+    buttons[3].click();
+    const spins = document.getAnimations().filter(a => a.id === 'dice-roll').length;
+    document.querySelector('#btnSubmitRound').click();
+    const clean = document.querySelector('#motionLayer').hidden && !document.querySelector('.rolling');
+    return { atStart, spins, clean, state: saved() };
+  }, gameKey);
+  assert.deepEqual(result.atStart, ['3', '6', '9', '12', '15', '18', '21', '24', '27', '30', '34']);
+  assert.equal(result.spins, 2);
+  assert.ok(result.clean);
+  assert.deepEqual(result.state.rounds, [{ changes: [34, 0] }]);
+  await page.click('#btnUndo');
+  assert.deepEqual(await draft(page), ['34', '0']);
+  assert.deepEqual(await scores(page), ['0', '0']);
+  await page.fill('#round-0', '999');
+  await page.click('.btn-dice');
+  assert.equal(await page.locator('.rolling').count(), 0);
+  assert.deepEqual((await read(page)).draft, ['999', '0']);
+});
+
+test('减少动态效果实时取消动画，动画接口不可用时仍可计分', async t => {
+  const page = await open(t, { reducedMotion: 'no-preference' });
+  await start(page);
+  await page.evaluate(() => {
+    document.querySelector('.btn-dice').click();
+    document.getAnimations().filter(a => a.id === 'dice-roll').forEach(a => a.pause());
+  });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.waitForSelector('html[data-reduced]');
+  await page.locator('#motionLayer').waitFor({ state: 'hidden' });
+  await page.locator('.btn-dice').first().press('Space');
+  assert.equal(await page.locator('.rolling').count(), 0);
+  assert.deepEqual((await read(page)).draft, ['2', '0']);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.waitForSelector('html:not([data-reduced])');
+  await page.evaluate(() => { Element.prototype.animate = undefined; });
+  await page.click('[data-amount="5"]');
+  await page.click('#btnSubmitRound');
+  assert.deepEqual(await scores(page), ['7', '0']);
+  assert.deepEqual((await read(page)).rounds, [{ changes: [7, 0] }]);
 });

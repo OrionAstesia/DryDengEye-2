@@ -313,12 +313,6 @@ body {
   letter-spacing: -.03em;
 }
 .player-score.long { font-size: 1.55rem; }
-.player-score.bump { animation: score-bump .3s ease-out; }
-@keyframes score-bump {
-  0% { transform: scale(1); }
-  50% { transform: scale(1.12); }
-  100% { transform: scale(1); }
-}
 
 .round-entry { --direction-width: 44px; }
 .round-label {
@@ -379,38 +373,102 @@ body {
   width: 100%;
   aspect-ratio: 1;
   align-self: center;
+  position: relative;
+  isolation: isolate;
+  background: transparent;
+  border: none;
 }
 .btn-dice, .btn-reset-round {
   display: grid;
   place-items: center;
   padding: 0;
-  border: 1px solid var(--line);
-  background: var(--tint);
   color: var(--ink);
 }
+/* 固定按钮热区，只变换内部的视角、骰体与阴影。 */
+.btn-dice > * { pointer-events: none; }
+.dice-shadow {
+  position: absolute;
+  inset: 7px 4px 2px;
+  border-radius: 9px;
+  background: var(--line);
+  box-shadow: 0 2px 4px rgb(15 23 42 / 12%);
+}
+.dice-tilt, .dice-cube {
+  display: block;
+  width: 38px;
+  height: 38px;
+  transform-style: preserve-3d;
+}
+.dice-tilt {
+  transform: perspective(280px) translateZ(-19px);
+  transition: transform .13s ease-out;
+}
+:root:not([data-reduced]) .btn-dice:enabled:hover .dice-tilt {
+  transform: perspective(280px) translateZ(-19px) rotateX(var(--pitch, 0deg)) rotateY(var(--yaw, 0deg));
+}
+:root:not([data-reduced]) .btn-dice:enabled:active .dice-tilt {
+  transform: perspective(280px) translateY(2px) translateZ(-19px) scale(.92);
+  transition-duration: .06s;
+}
+.btn-dice.rolling { z-index: 2; }
+.dice-cube { position: relative; }
 .dice-face {
   display: grid;
   grid-template: repeat(3, 1fr) / repeat(3, 1fr);
-  width: 26px;
-  height: 26px;
+  position: absolute;
+  inset: 0;
+  padding: 5px;
+  backface-visibility: hidden;
+  transform-style: preserve-3d;
+  border-radius: 6px;
+  background: linear-gradient(145deg, var(--card-bg), var(--tint) 70%);
+  box-shadow: inset 0 0 0 1px var(--line), inset 0 -3px 3px var(--line);
+  transform: rotateY(var(--side, 0deg)) rotateX(var(--cap, 0deg)) translateZ(19px);
 }
+/* 在圆角面后补一层内衬，斜向翻转时遮住接缝。 */
+.rolling .dice-face::before {
+  content: '';
+  position: absolute;
+  inset: 2px;
+  border-radius: 4px;
+  transform: translateZ(-2px);
+  background: var(--line);
+}
+.dice-face:nth-child(2) { --side: 90deg; }
+.dice-face:nth-child(3) { --side: 180deg; }
+.dice-face:nth-child(4) { --side: -90deg; }
+.dice-face:nth-child(5) { --cap: 90deg; }
+.dice-face:nth-child(6) { --cap: -90deg; }
+.dice-face:not(:first-child) { background: linear-gradient(135deg, var(--tint), var(--line)); }
 .dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
   background: currentColor;
+  box-shadow: inset 0 1px 1px rgb(0 0 0 / 20%), 0 1px 0 rgb(255 255 255 / 45%);
   margin: auto;
+}
+.dice-face[data-value="1"] .dot { width: 9px; height: 9px; }
+#motionLayer {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 40;
 }
 .btn-reset-round {
   font: 600 .825rem var(--font);
   background: var(--card-bg);
-  border-color: var(--border);
+  border: 1px solid var(--border);
   color: var(--text-secondary);
 }
 @media (hover: hover) {
-  .player-card button:hover { box-shadow: inset 0 0 0 1px currentColor; }
+  .player-card button:not(.btn-dice):hover { box-shadow: inset 0 0 0 1px currentColor; }
+  .btn-dice:enabled:hover .dice-shadow { box-shadow: 0 2px 9px var(--line); }
 }
-.player-card button:active { background: var(--ink); color: var(--on-ink); }
+.player-card button:not(.btn-dice):active { background: var(--ink); color: var(--on-ink); }
+.btn-dice:active .dice-face { background: var(--line); }
 .player-card button:disabled { opacity: .5; cursor: not-allowed; }
 
 /* ===== 固定操作栏 ===== */
@@ -832,6 +890,8 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
   </div>
 </div>
 
+<canvas id="motionLayer" width="0" height="0" aria-hidden="true" hidden></canvas>
+
 <dialog id="winOverlay" aria-labelledby="winTitle">
   <div class="overlay-icon" aria-hidden="true">🏆</div>
   <h2 id="winTitle">恭喜获胜！</h2>
@@ -1120,6 +1180,7 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
   function applyGame(state) {
     game = state;
     writeSaved(STORAGE_KEY, game);
+    motion.stop();
     return renderGameBoard();
   }
 
@@ -1256,10 +1317,20 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
     3: [[1,3],[2,2],[3,1]],
     4: [[1,1],[1,3],[3,1],[3,3]],
     5: [[1,1],[1,3],[2,2],[3,1],[3,3]],
+    6: [[1,1],[1,3],[2,1],[2,3],[3,1],[3,3]],
   };
 
-  /** @type {Record<number, number>} */
-  const scoreAnimations = {}; // playerIndex -> timeout id，用于防止重复动画
+  // 同一颗骰子的五种朝向。依次为前、右、后、左、上、下，相对面之和为 7。
+  const diceMarkup = [
+    [1, 3, 6, 4, 2, 5],
+    [2, 3, 5, 4, 6, 1],
+    [3, 6, 4, 1, 2, 5],
+    [4, 1, 3, 6, 2, 5],
+    [5, 3, 2, 4, 1, 6],
+  ].map(faces => faces.map(n => `
+    <span class="dice-face" data-value="${n}">
+      ${DICE_DOTS[n].map(([r, c]) => `<span class="dot" style="grid-row:${r};grid-column:${c}"></span>`).join('')}
+    </span>`).join(''));
 
   function renderGameBoard() {
     const result = standings(game);
@@ -1331,8 +1402,9 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
           ${[1,2,3,4,5].map(n => `
             <button class="btn-dice" data-action="round-add" data-idx="${i}" data-amount="${n}"
               ${isLocked ? 'disabled' : ''}>
-              <span class="dice-face">
-                ${DICE_DOTS[n].map(([r, c]) => `<span class="dot" style="grid-row:${r};grid-column:${c}"></span>`).join('')}
+              <span class="dice-shadow" aria-hidden="true"></span>
+              <span class="dice-tilt" aria-hidden="true">
+                <span class="dice-cube">${diceMarkup[n - 1]}</span>
               </span>
             </button>
           `).join('')}
@@ -1429,22 +1501,220 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
     winOverlay.showModal();
   }
 
-  /** @param {number} playerIndex */
-  function animateScore(playerIndex) {
-    if (document.documentElement.hasAttribute('data-reduced')) return;
-    // 清除该玩家之前的动画计时器，防止冲突
-    if (scoreAnimations[playerIndex]) {
-      clearTimeout(scoreAnimations[playerIndex]);
+  // ==================== 动效层 ====================
+  // 只接收已生效的分数差和目标元素。动画完成、重播或取消均不改写 game。
+  const motion = (() => {
+    const canvas = /** @type {HTMLCanvasElement} */ ($('#motionLayer'));
+    const ctx = canvas.getContext('2d');
+    const landing = 340;
+    const duration = landing + 360;
+    const turn = Math.PI * 2;
+    let frame = 0;
+
+    /** @typedef {{spin: Animation, shadow: Animation, x: number, y: number, sign: number}} Roll */
+    /** @type {Map<HTMLButtonElement, Roll>} */
+    const rolls = new Map();
+
+    function enabled() {
+      return !document.hidden && !document.documentElement.hasAttribute('data-reduced') &&
+        typeof Element.prototype.animate === 'function';
     }
-    const scoreEl = document.querySelector(`[data-score-idx="${playerIndex}"]`);
-    if (!(scoreEl instanceof HTMLElement)) return;
-    scoreEl.classList.remove('bump');
-    void scoreEl.offsetWidth; // 强制回流，重新触发动画
-    scoreEl.classList.add('bump');
-    scoreAnimations[playerIndex] = setTimeout(() => {
-      scoreEl.classList.remove('bump');
-    }, 350);
-  }
+
+    function prepareCanvas() {
+      if (!ctx) return;
+      const scale = Math.min(devicePixelRatio, 2, Math.sqrt(4000000 / (innerWidth * innerHeight)));
+      const width = Math.round(innerWidth * scale);
+      const height = Math.round(innerHeight * scale);
+      if (canvas.width !== width || canvas.height !== height) {
+        canvas.width = width;
+        canvas.height = height;
+        ctx.setTransform(scale, 0, 0, scale, 0, 0);
+      }
+      canvas.hidden = false;
+    }
+
+    /** @param {CanvasRenderingContext2D} pen @param {number} elapsed @param {number} sign */
+    function paint(pen, elapsed, sign) {
+      const color = sign > 0 ? '#2684ff' : '#f43f5e';
+      const light = sign > 0 ? '#80eaff' : '#ffb27b';
+      pen.lineCap = 'round';
+      if (elapsed < landing) {
+        // 两道光轨相隔半圈，加分和扣分沿相反方向旋转。
+        const t = elapsed / landing;
+        const lift = Math.sin(Math.PI * t);
+        pen.translate(0, -18 * lift);
+        pen.rotate(sign * t * Math.PI * 1.4);
+        pen.scale(1, .84);
+        const r = 25 + 6 * lift;
+        const tail = pen.createLinearGradient(0, -sign * r, r, 0);
+        tail.addColorStop(0, color + '00');
+        tail.addColorStop(.74, color);
+        tail.addColorStop(1, light);
+        const glow = pen.createRadialGradient(r, 0, 0, r, 0, 8);
+        glow.addColorStop(0, '#fff');
+        glow.addColorStop(.28, light);
+        glow.addColorStop(1, color + '00');
+        pen.globalAlpha = lift;
+        pen.lineWidth = 2.2;
+        for (let i = 0; i < 2; i++) {
+          pen.rotate(Math.PI);
+          pen.strokeStyle = tail;
+          pen.beginPath();
+          pen.arc(0, 0, r, -sign * Math.PI / 2, 0, sign < 0);
+          pen.stroke();
+          pen.fillStyle = glow;
+          pen.fillRect(r - 8, -8, 16, 16);
+        }
+        return;
+      }
+
+      const t = Math.min(1, (elapsed - landing) / (duration - landing));
+      const radius = 17 + 33 * (1 - (1 - t) ** 3);
+      const halo = pen.createRadialGradient(0, 0, 0, 0, 0, radius);
+      halo.addColorStop(0, color + '00');
+      halo.addColorStop(.8, color + '55');
+      halo.addColorStop(1, color + '00');
+      pen.globalAlpha = (1 - t) ** 2;
+      pen.fillStyle = halo;
+      pen.fillRect(-radius, -radius, radius * 2, radius * 2);
+      pen.strokeStyle = color;
+      pen.lineWidth = 2.5 - 2 * t;
+      pen.beginPath();
+      pen.arc(0, 0, radius, 0, turn);
+      pen.stroke();
+
+      // 放射状火花带有短尾迹，向外减速并受重力下落。
+      for (let i = 0; i < 12; i++) {
+        const angle = turn * (i + .25) / 12;
+        const distance = 16 + (26 + (i * 17 % 29)) * t * (2 - t);
+        const dx = Math.cos(angle);
+        const dy = Math.sin(angle);
+        const y = dy * distance + 18 * t * t;
+        pen.globalAlpha = 1 - t;
+        pen.strokeStyle = i % 3 ? color : light;
+        pen.lineWidth = 2.3 - t;
+        pen.beginPath();
+        pen.moveTo(dx * distance, y);
+        pen.lineTo(dx * (distance - 7 * (1 - t)), y - dy * 7 * (1 - t));
+        pen.stroke();
+      }
+    }
+
+    /** @param {HTMLButtonElement} btn */
+    function cancelRoll(btn) {
+      const roll = rolls.get(btn);
+      if (!roll) return;
+      roll.spin.cancel();
+      roll.shadow.cancel();
+      rolls.delete(btn);
+      btn.classList.remove('rolling');
+    }
+
+    function draw() {
+      frame = 0;
+      ctx?.clearRect(0, 0, innerWidth, innerHeight);
+      for (const [btn, roll] of rolls) {
+        const elapsed = Number(roll.spin.currentTime);
+        if (!btn.isConnected || roll.spin.playState === 'idle' || roll.spin.playState === 'finished') {
+          cancelRoll(btn);
+          continue;
+        }
+        if (!ctx) continue;
+        ctx.save();
+        ctx.translate(roll.x - scrollX, roll.y - scrollY);
+        paint(ctx, elapsed, roll.sign);
+        ctx.restore();
+      }
+      if (rolls.size) frame = requestAnimationFrame(draw);
+      else canvas.hidden = true;
+    }
+
+    /** @param {Element} [scope] */
+    function stop(scope = playersGrid) {
+      for (const btn of rolls.keys()) {
+        if (scope.contains(btn)) cancelRoll(btn);
+      }
+      if (!rolls.size && frame) {
+        cancelAnimationFrame(frame);
+        frame = 0;
+        canvas.hidden = true;
+        ctx?.clearRect(0, 0, innerWidth, innerHeight);
+      }
+      scope.querySelectorAll('.player-score').forEach(el => {
+        el.getAnimations?.().forEach(animation => animation.cancel());
+      });
+    }
+
+    /** @param {HTMLButtonElement} btn @param {number} delta */
+    function roll(btn, delta) {
+      if (!enabled() || !delta) return;
+      const cube = btn.querySelector('.dice-cube');
+      const base = btn.querySelector('.dice-shadow');
+      if (!cube || !base) return;
+      cancelRoll(btn);
+      const sign = Math.sign(delta);
+      const yaw = delta % 2 ? 1 : -1;
+      // 整周旋转回到按钮原有正面。第一次触地后小幅回弹，末段留给光波消散。
+      const frames = [
+        // 时间、纵向偏移、翻转角、侧转角、倾角、缩放
+        [0,   2,    0,  0,  0, .92],
+        [55,  -9,  45, 18,  6, 1],
+        [115,-16, 112, 33, 12, 1.03],
+        [170,-19, 180, 44, 16, 1.06],
+        [225,-16, 248, 34, 10, 1.03],
+        [290, -9, 321, 14,  4, 1],
+        [landing, 2, 360, 0, 0, .95],
+        [390, -3, 368, -3, -2, 1.03],
+        [465,  0, 360,  0,  0, 1],
+        [duration, 0, 360, 0, 0, 1],
+      ].map(([ms, y, xAngle, yAngle, zAngle, scale]) => ({
+        offset: ms / duration,
+        transform: `translateY(${y}px) rotateX(${-sign * xAngle}deg) rotateY(${yaw * yAngle}deg) rotateZ(${yaw * zAngle}deg) scale(${scale})`,
+      }));
+      const box = btn.getBoundingClientRect();
+      const spin = cube.animate(frames, { duration, id: 'dice-roll' });
+      const shadow = base.animate([
+        { opacity: 1, transform: 'scale(1)' },
+        { opacity: .3, transform: 'scale(.65)', offset: 170 / duration },
+        { opacity: 1, transform: 'scale(1.12)', offset: landing / duration },
+        { opacity: 1, transform: 'scale(1)', offset: 465 / duration },
+        { opacity: 1, transform: 'scale(1)' },
+      ], { duration, id: 'dice-shadow' });
+      btn.classList.add('rolling');
+      rolls.set(btn, {
+        spin, shadow, sign,
+        x: scrollX + box.left + box.width / 2,
+        y: scrollY + box.top + box.height / 2,
+      });
+      if (!frame) {
+        prepareCanvas();
+        frame = requestAnimationFrame(draw);
+      }
+    }
+
+    /** @param {number[]} changes */
+    function scores(changes) {
+      if (!enabled()) return;
+      playersGrid.querySelectorAll('.player-score').forEach((el, i) => {
+        if (changes[i]) el.animate(
+          { transform: ['scale(1)', 'scale(1.12)', 'scale(1)'] },
+          { duration: 300, easing: 'ease-out', id: 'score-bump' }
+        );
+      });
+    }
+
+    playersGrid.addEventListener('pointermove', e => {
+      if (e.pointerType === 'touch' || !enabled()) return;
+      const btn = e.target;
+      if (!(btn instanceof HTMLButtonElement) || !btn.classList.contains('btn-dice') || btn.disabled) return;
+      btn.style.setProperty('--pitch', (0.5 - e.offsetY / btn.clientHeight) * 24 + 'deg');
+      btn.style.setProperty('--yaw', (e.offsetX / btn.clientWidth - 0.5) * 24 + 'deg');
+    });
+    window.addEventListener('resize', () => stop());
+    window.addEventListener('pagehide', () => stop());
+    document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); });
+    return { roll, stop, scores };
+  })();
 
   /** @param {string} str */
   function escapeHtml(str) {
@@ -1493,22 +1763,22 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
     const input = card?.querySelector('input');
     if (!btn || btn.disabled || !card || !input) return;
     const deduct = card.classList.contains('deduct');
+    const before = parseRoundScore(game.draft[Number(input.dataset.idx)]);
     if (btn.dataset.action === 'round-reset') {
       input.value = '0';
       setDirection(card, false);
     } else {
-      const current = parseRoundScore(game.draft[Number(input.dataset.idx)]);
-      if (current === null) {
+      if (before === null) {
         input.reportValidity();
         return;
       }
       if (btn.dataset.action === 'direction') {
         // 切换只影响本轮，零分时保留方向但不生成“-0”草稿。
         setDirection(card, !deduct);
-        input.value = String(-current);
+        input.value = String(-before);
       } else {
         const amount = Number(btn.dataset.amount);
-        const next = String(current + (deduct ? -amount : amount));
+        const next = String(before + (deduct ? -amount : amount));
         if (parseRoundScore(next) === null) {
           input.setCustomValidity(deduct ? '扣分后不能低于 -999' : '加分后不能超过 999');
           input.reportValidity();
@@ -1519,6 +1789,11 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
       }
     }
     updateDraft(input);
+    if (btn.dataset.action === 'round-add' && before !== null) {
+      motion.roll(btn, Number(input.value) - before);
+    } else {
+      motion.stop(card);
+    }
   });
 
   playersGrid.addEventListener('input', function (e) {
@@ -1538,6 +1813,7 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
       }
     }
     updateDraft(input);
+    motion.stop(card);
   });
 
   playersGrid.addEventListener('keydown', function (e) {
@@ -1562,9 +1838,7 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
     }
     const { winners, scores } = applyGame(next);
     if (winners.length) showWinOverlay(winners, scores);
-    next.rounds[next.rounds.length - 1].changes.forEach((change, i) => {
-      if (change !== 0) animateScore(i);
-    });
+    motion.scores(next.rounds[next.rounds.length - 1].changes);
   }
 
   // 撤销按钮
@@ -1591,9 +1865,7 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
     const last = game.rounds[game.rounds.length - 1];
     applyGame(next);
     if (btnUndo.disabled || document.activeElement === document.body) btnSubmitRound.focus();
-    last.changes.forEach((change, i) => {
-      if (change !== 0) animateScore(i);
-    });
+    motion.scores(last.changes);
   }
 
   // ==================== 显示设置 ====================
@@ -1610,6 +1882,7 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
     const systemTheme = darkMode.matches ? 'dark' : 'light';
     root.dataset.theme = theme.value === 'system' ? systemTheme : theme.value;
     root.toggleAttribute('data-reduced', reduced.matches || reduceMotion.checked);
+    if (root.hasAttribute('data-reduced')) motion.stop();
     $('#motionHint').hidden = !reduced.matches;
   }
 
@@ -1741,6 +2014,7 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
   }
 
   function goToSetup() {
+    motion.stop();
     writeSaved(STORAGE_KEY, null);
     fillSetup({ names: game.players.map(player => player.name), target: game.target });
     saveSetup();
