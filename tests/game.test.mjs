@@ -493,6 +493,16 @@ test('六面骰子按指定点数落地，蓝红特效不遮挡按钮或抢焦�
   for (const [front, right, back, left, top, bottom] of faces) {
     assert.deepEqual([front + back, right + left, top + bottom], [7, 7, 7]);
   }
+  // 内衬在静止、翻滚及落地时始终闭合，不随 rolling 类切换。
+  const closed = () => dice.last().locator('.dice-face').evaluateAll(sides => sides.every(side => {
+    const lining = getComputedStyle(side, '::before');
+    const face = new DOMMatrix(getComputedStyle(side).transform);
+    const radius = Math.hypot(face.m41, face.m42, face.m43);
+    const depth = new DOMMatrix(lining.transform).m43;
+    return lining.content !== 'none' && lining.borderTopLeftRadius === '0px' &&
+      Math.abs(parseFloat(lining.width) - 2 * (radius + depth)) < .01;
+  }));
+  assert.ok(await closed());
   const layer = page.locator('#motionLayer');
   assert.equal(await layer.getAttribute('aria-hidden'), 'true');
   assert.equal(await layer.evaluate(el => getComputedStyle(el).pointerEvents), 'none');
@@ -500,6 +510,26 @@ test('六面骰子按指定点数落地，蓝红特效不遮挡按钮或抢焦�
   const one = dice.first();
   await one.hover({ position: { x: 36, y: 8 } });
   assert.ok(await one.evaluate(btn => parseFloat(btn.style.getPropertyValue('--yaw')) > 0));
+  await page.waitForFunction(() => {
+    const style = getComputedStyle(document.querySelector('.dice-tilt'));
+    return parseFloat(style.scale) > 1.07 && parseFloat(style.translate.split(' ')[1]) < -2;
+  });
+  const tilt = one.locator('.dice-tilt');
+  const lifted = await tilt.evaluate(el => new DOMMatrix(getComputedStyle(el).transform).m31);
+  await page.mouse.move(0, 0);
+  const release = await tilt.evaluate(el => {
+    const angle = el.getAnimations().find(a => a.transitionProperty === 'transform');
+    angle.pause();
+    const duration = angle.effect.getTiming().duration;
+    angle.currentTime = duration * .55;
+    const overshoot = new DOMMatrix(getComputedStyle(el).transform).m31;
+    angle.finish();
+    return { duration, overshoot, rest: new DOMMatrix(getComputedStyle(el).transform).m31 };
+  });
+  assert.ok(release.duration <= 300);
+  assert.ok(lifted > 0 && release.overshoot < -lifted * .6);
+  assert.ok(Math.abs(release.rest) < .001);
+  await one.hover({ position: { x: 8, y: 36 } });
   await page.mouse.down();
   await page.waitForFunction(() => {
     const tilt = document.querySelector('.dice-tilt');
@@ -514,30 +544,41 @@ test('六面骰子按指定点数落地，蓝红特效不遮挡按钮或抢焦�
   // 固定动画时刻采样画布，避免依赖浏览器帧率或截图时机。
   for (const deduct of [false, true]) {
     if (deduct) await page.click('.btn-direction');
+    await dice.last().evaluate(btn => {
+      btn.focus();
+      btn.click();
+      btn.querySelector('.dice-cube').getAnimations()[0].pause();
+    });
+    assert.ok(await closed());
     const sample = await dice.last().evaluate(async btn => {
       const canvas = document.querySelector('#motionLayer');
       const box = btn.getBoundingClientRect();
       const cube = btn.querySelector('.dice-cube');
-      btn.focus();
-      btn.click();
       const spin = cube.getAnimations()[0];
-      spin.pause();
       spin.currentTime = 115;
       await new Promise(requestAnimationFrame);
       const tilted = !new DOMMatrix(getComputedStyle(cube).transform).is2D;
       spin.currentTime = 400;
       await new Promise(requestAnimationFrame);
+      const bounce = new DOMMatrix(getComputedStyle(cube).transform).m32;
+      spin.currentTime = 525;
+      const recoil = new DOMMatrix(getComputedStyle(cube).transform).m32;
+      spin.currentTime = 650;
+      const rest = new DOMMatrix(getComputedStyle(cube).transform).m32;
       const x = box.left + box.width / 2;
       const y = box.top + box.height / 2;
       const pixels = canvas.getContext('2d').getImageData(x - 48, y - 48, 96, 96).data;
       let color = 0;
       for (let i = 0; i < pixels.length; i += 4) color += (pixels[i] - pixels[i + 2]) * pixels[i + 3];
       spin.finish();
-      return { tilted, color, focused: document.activeElement === btn, hit: document.elementFromPoint(x, y) === btn };
+      return { tilted, color, bounce, recoil, rest,
+        focused: document.activeElement === btn, hit: document.elementFromPoint(x, y) === btn };
     });
     assert.ok(sample.tilted && sample.focused && sample.hit);
+    assert.ok(sample.bounce * sample.recoil < 0 && Math.abs(sample.rest) < .001);
     assert.ok(deduct ? sample.color > 0 : sample.color < 0);
     await layer.waitFor({ state: 'hidden' });
+    assert.ok(await closed());
     assert.equal(await dice.last().locator('.dice-cube').evaluate(el => getComputedStyle(el).transform), 'none');
   }
   assert.deepEqual(await draft(page), ['-10', '0']);
