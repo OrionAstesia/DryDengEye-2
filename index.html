@@ -281,6 +281,7 @@ body {
 }
 
 .score-row {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 84px 116px;
   align-items: center;
@@ -309,14 +310,46 @@ body {
   font-weight: 600;
   color: var(--text-secondary);
 }
-.player-score {
+.score-window { position: relative; overflow: hidden; }
+.player-score, .score-ghost {
   height: 44px;
   line-height: 44px;
   font-size: 2.15rem;
   font-weight: 800;
   letter-spacing: -.03em;
 }
-.player-score.long { font-size: 1.55rem; }
+.score-window .long { font-size: 1.55rem; }
+.score-ghost { inset: 0; }
+
+/* 临时图层只呈现变化过程，读屏、焦点和点击始终使用真实控件。 */
+[data-motion] { position: absolute; pointer-events: none; z-index: 3; }
+.round-orb {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 34px;
+  margin: -17px -23px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, #fff 33%, var(--spark) 78%);
+  box-shadow: 0 0 8px var(--spark), 0 0 18px var(--spark), inset 0 0 0 1px #fffc;
+  font: 800 17px var(--font);
+}
+.round-orb::before, .round-orb::after {
+  content: '';
+  position: absolute;
+  height: 3px;
+  width: 30px;
+  left: 90%;
+  top: 36%;
+  background: linear-gradient(90deg, var(--spark), transparent);
+  border-radius: 50%;
+}
+.round-orb::after { top: 65%; width: 21px; }
+.round-orb.returning::before, .round-orb.returning::after {
+  left: auto;
+  right: 90%;
+  transform: scaleX(-1);
+}
 
 .round-entry { --direction-width: 44px; }
 .round-label {
@@ -532,6 +565,7 @@ body {
 }
 :root:not([data-reduced]) .btn-bottom:active:not(:disabled) { transform: scale(.97); }
 .btn-submit-round {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -543,6 +577,12 @@ body {
   color: #fff;
 }
 .btn-submit-round:hover:not(:disabled) { background: #166534; }
+.submit-light {
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #abffd8, transparent 30% 70%, #abffd8);
+  box-shadow: 0 0 12px #34ef92;
+}
 .btn-undo { color: var(--primary-dark); background: var(--soft); }
 .btn-bottom:disabled {
   background: var(--bg);
@@ -734,6 +774,7 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
 
 /* ===== 回合记录表 ===== */
 .round-history {
+  position: relative;
   background: var(--card-bg);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
@@ -788,9 +829,9 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
   overflow-wrap: anywhere;
   max-width: 12rem;
 }
-.round-table .change-positive { color: var(--success); }
-.round-table .change-negative { color: var(--danger); }
-.round-table .change-zero { color: var(--text-secondary); }
+.change-positive { color: var(--success); }
+.change-negative { color: var(--danger); }
+.change-zero { color: var(--text-secondary); }
 .cell-total {
   display: block;
   font-size: 1.05rem;
@@ -816,6 +857,40 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
 }
 .player-progress > * { grid-area: 1 / 1; }
 .crown { font-size: 13px; line-height: 1; padding-bottom: 4px; }
+.departing-crown {
+  width: 20px;
+  margin: -9px -10px;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1;
+}
+.gold-spark {
+  width: 4px;
+  height: 4px;
+  margin: -2px;
+  border-radius: 50%;
+  background: #fff8bb;
+  box-shadow: 0 0 2px 1px #ffa600, 0 0 7px 2px #ffc83d;
+}
+.row-ghost {
+  overflow: hidden;
+  background: var(--card-bg);
+  border-radius: 6px;
+  text-align: center;
+  font-size: .875rem;
+}
+.row-ghost > span {
+  position: absolute;
+  padding: 8px 0;
+  height: 100%;
+  background: var(--card-bg);
+}
+.row-ghost > span:first-child {
+  z-index: 1;
+  font-weight: 600;
+  background: var(--soft);
+  line-height: 36px;
+}
 .ring-bg {
   fill: none;
   stroke: var(--border);
@@ -824,7 +899,6 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
   fill: none;
   stroke: var(--primary);
   stroke-linecap: round;
-  transition: stroke-dashoffset .3s;
 }
 /* ===== Info bar round count ===== */
 .info-value.round-count {
@@ -998,6 +1072,18 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
     return Math.abs(value) <= 999 ? value : null;
   }
 
+  /** @param {Player[]} players @param {number[]} scores */
+  function leaderIds(players, scores) {
+    const best = Math.max(...scores);
+    return new Set(players.filter((_, i) => best > 0 && scores[i] === best).map(p => p.id));
+  }
+
+  const RING_CIRC = 2 * Math.PI * 8;
+  /** @param {number} score @param {number} target */
+  function ringOffset(score, target) {
+    return (RING_CIRC * (1 - Math.max(0, Math.min(score / target, 1)))).toFixed(2);
+  }
+
   /** @param {Game} state */
   function standings({ players, rounds, target }) {
     let scores = players.map(() => 0);
@@ -1006,7 +1092,7 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
       return scores;
     });
     const winners = players.filter((_, i) => scores[i] >= target);
-    return { scores, cumul, winners };
+    return { scores, cumul, winners, leaders: leaderIds(players, scores) };
   }
 
   /** @param {Game} state @returns {Game | null} */
@@ -1365,7 +1451,7 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
 
   function renderGameBoard() {
     const result = standings(game);
-    const { scores, cumul, winners } = result;
+    const { scores, cumul, winners, leaders } = result;
     // 游戏信息栏
     if (!gameInfo.contains(appearance)) gameInfo.append(appearance);
     $('#infoStats').innerHTML = `
@@ -1411,7 +1497,9 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
           </div>
           <div class="score-total">
             <span class="score-total-label">累计总分</span>
-            <div class="player-score${String(score).length > 4 ? ' long' : ''}" data-score-idx="${i}">${score}</div>
+            <div class="score-window">
+              <div class="player-score${String(score).length > 4 ? ' long' : ''}" data-score-idx="${i}">${score}</div>
+            </div>
           </div>
           <div class="round-entry">
             <label class="round-label" id="label-${i}" for="round-${i}"></label>
@@ -1467,22 +1555,15 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
     } else {
       roundHistory.hidden = false;
       const left = tableWrap.scrollLeft;
-      // 找出最高分玩家（并列都显示皇冠）
-      const maxScore = Math.max(...scores);
-      // 进度环参数：r=8, 周长≈50.27
-      const RING_CIRC = 2 * Math.PI * 8;
-
       let rh = '<table class="round-table" aria-labelledby="historyTitle"><thead><tr><th scope="col" class="col-round">回合</th>';
-      game.players.forEach(({ name }, i) => {
-        const isTop = scores[i] === maxScore && maxScore > 0;
-        const ratio = Math.max(0, Math.min(scores[i] / game.target, 1));
-        const offset = RING_CIRC * (1 - ratio);
+      game.players.forEach(({ id, name }, i) => {
+        const isTop = leaders.has(id);
         rh += `<th scope="col">
-          <span class="player-progress" role="img" aria-label="${isTop ? '领先，' : ''}累计 ${scores[i]} 分，目标 ${game.target} 分">
+          <span class="player-progress" data-player-id="${id}" role="img" aria-label="${isTop ? '领先，' : ''}累计 ${scores[i]} 分，目标 ${game.target} 分">
             <svg aria-hidden="true" class="progress-ring" width="26" height="26" viewBox="0 0 20 20">
               <circle class="ring-bg" cx="10" cy="10" r="8" stroke-width="2"/>
               <circle class="ring-fill" cx="10" cy="10" r="8" stroke-width="2"
-                stroke-dasharray="${RING_CIRC.toFixed(2)}" stroke-dashoffset="${offset.toFixed(2)}"
+                stroke-dasharray="${RING_CIRC.toFixed(2)}" stroke-dashoffset="${ringOffset(scores[i], game.target)}"
                 transform="rotate(-90 10 10)"/>
             </svg>
             ${isTop ? '<span class="crown">👑</span>' : ''}
@@ -1732,7 +1813,7 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
     }
 
     /** @param {Element} [scope] */
-    function stop(scope = playersGrid) {
+    function stop(scope = document.body) {
       for (const btn of rolls.keys()) {
         if (scope.contains(btn)) cancelRoll(btn);
       }
@@ -1748,11 +1829,14 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
       scope.getAnimations?.({ subtree: true }).forEach(animation => {
         if (animation.id) animation.cancel();
       });
+      scope.querySelectorAll('[data-motion]').forEach(el => el.remove());
     }
 
     /** @param {HTMLButtonElement} btn @param {HTMLInputElement} input @param {number} delta */
     function roll(btn, input, delta) {
       if (!enabled() || !delta) return;
+      const card = btn.closest('.player-card');
+      if (card?.getAnimations?.().some(a => a.id === 'round-flash')) stop(card);
       const cube = btn.querySelector('.dice-cube');
       const base = btn.querySelector('.dice-shadow');
       if (!cube || !base) return;
@@ -1877,15 +1961,262 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
       });
     }
 
-    /** @param {number[]} changes */
-    function scores(changes) {
-      if (!enabled()) return;
-      playersGrid.querySelectorAll('.player-score').forEach((el, i) => {
-        if (changes[i]) el.animate(
-          { transform: ['scale(1)', 'scale(1.12)', 'scale(1)'] },
-          { duration: 300, easing: 'ease-out', id: 'score-bump' }
-        );
+    // 回合动效只绘制已提交或撤销的差异。真实元素始终保留最新数值。
+    /** @param {string} name @param {number} [x] @param {number} [y] */
+    function decoration(name, x, y) {
+      const el = document.createElement('span');
+      el.className = name;
+      el.setAttribute('aria-hidden', 'true');
+      el.dataset.motion = '';
+      if (x !== undefined) el.style.left = x + 'px';
+      if (y !== undefined) el.style.top = y + 'px';
+      return el;
+    }
+
+    /** @param {Element} el @param {string} id @param {number} delay @param {number} duration
+     *  @param {Keyframe[]} frames @param {string} [easing] */
+    function play(el, id, delay, duration, frames, easing = 'ease-out') {
+      const effect = el.animate(frames, { id, delay, duration, easing, fill: 'backwards' });
+      if (el.hasAttribute('data-motion')) {
+        effect.onfinish = effect.oncancel = () => el.remove();
+      }
+    }
+
+    /** @param {DOMRect} rect */
+    function visible(rect) {
+      return rect.width > 0 && rect.bottom > 0 && rect.top < innerHeight - bottomBar.offsetHeight &&
+        rect.left < innerWidth && rect.right > 0;
+    }
+
+    /** @param {Element} card @param {number} old @param {number} delta @param {boolean} undo */
+    function transfer(card, old, delta, undo) {
+      const row = card.querySelector('.score-row');
+      const total = card.querySelector('.player-score');
+      const input = card.querySelector('input');
+      if (!row || !total || !input || !total.parentElement) return;
+      const bounds = row.getBoundingClientRect();
+      if (!visible(bounds)) return;
+      const scoreBox = total.getBoundingClientRect();
+      const field = input.getBoundingClientRect();
+      const amount = undo ? -delta : delta;
+      const spark = amount > 0 ? '#37bfff' : '#ff5677';
+      const rollAt = undo ? 300 : 250;
+      const rise = Math.sign(delta) * 44;
+      const ghost = decoration('score-ghost');
+      ghost.textContent = String(old);
+      ghost.classList.toggle('long', ghost.textContent.length > 4);
+      total.parentElement.append(ghost);
+      play(ghost, 'round-old', rollAt, 240, [
+        { transform: 'translateY(0)', opacity: 1 },
+        { transform: `translateY(${-rise}px)`, opacity: 0 },
+      ]);
+      play(total, 'round-total', rollAt, 300, [
+        { transform: `translateY(${rise}px)` },
+        { transform: `translateY(${-rise * .08}px) scale(1.1)`, offset: .74 },
+        { transform: 'translateY(0)' },
+      ]);
+
+      const x = field.left + field.width / 2;
+      const y = field.top + field.height / 2;
+      const dx = scoreBox.left + scoreBox.width / 2 - x;
+      const dy = scoreBox.top + scoreBox.height / 2 - y;
+      const orb = decoration('round-orb', x - bounds.left, y - bounds.top);
+      orb.classList.toggle('returning', undo);
+      orb.textContent = (amount > 0 ? '+' : '−') + Math.abs(amount);
+      orb.style.setProperty('--spark', spark);
+      orb.style.color = amount > 0 ? '#164cc4' : '#c4143b';
+      row.append(orb);
+      const path = Array.from({ length: 9 }, (_, i) => {
+        const t = i / 8;
+        const lift = 4 * t * (1 - t);
+        return {
+          transform: `translate(${dx * t}px,${dy * t - lift * 14}px) scale(${.66 + lift * .42})`,
+          opacity: Math.min(1, lift * 2),
+        };
       });
+      play(orb, 'round-orb', undo ? 470 : 100, 250, undo ? path.reverse() : path, 'linear');
+      play(card, 'round-flash', undo ? 570 : 400, 250, [
+        { boxShadow: 'var(--shadow)' },
+        { boxShadow: `0 0 0 2px ${spark}, 0 0 20px ${spark}88`, offset: .24 },
+        { boxShadow: 'var(--shadow)' },
+      ]);
+      play(input, 'round-draft', undo ? 650 : 400, 220, [
+        { boxShadow: 'inset 1px 0 var(--line)' },
+        { boxShadow: `inset 1px 0 var(--line), 0 0 0 2px ${spark}, 0 0 14px ${spark}`, offset: .24 },
+        { boxShadow: 'inset 1px 0 var(--line)' },
+      ]);
+    }
+
+    // 在重绘前只复制可见的最新一行，撤销后立刻移除真实记录。
+    function captureRow() {
+      const row = tableWrap.querySelector('tbody tr');
+      if (!enabled() || !row || tableWrap.scrollTop > 0) return;
+      const box = row.getBoundingClientRect();
+      if (!visible(box)) return;
+      const wrap = tableWrap.getBoundingClientRect();
+      const top = tableWrap.querySelector('thead')?.getBoundingClientRect().bottom ?? box.top;
+      const ghost = decoration('row-ghost', wrap.left + scrollX, top + scrollY);
+      ghost.style.width = tableWrap.clientWidth + 'px';
+      ghost.style.height = box.height + 'px';
+      for (const cell of row.children) {
+        const rect = cell.getBoundingClientRect();
+        const copy = document.createElement('span');
+        copy.style.left = rect.left - wrap.left + 'px';
+        copy.style.width = rect.width + 'px';
+        for (const child of cell.childNodes) copy.append(child.cloneNode(true));
+        ghost.append(copy);
+      }
+      return ghost;
+    }
+
+    /** @typedef {{x: number, y: number}} Point */
+    /** @param {Point} from @param {Point} to @param {number} delay */
+    function goldArc(from, to, delay) {
+      const dx = to.x - from.x;
+      const dy = to.y - from.y;
+      const lift = Math.min(54, 23 + Math.abs(dx) * .09);
+      for (let i = 0; i < 12; i++) {
+        const dot = decoration('gold-spark', from.x, from.y);
+        roundHistory.append(dot);
+        const spread = Math.sin(i * 2.4) * 12;
+        const frames = [0, .25, .5, .75, 1].map(t => {
+          const scatter = 4 * t * (1 - t);
+          const x = dx * t + Math.cos(i * 2.4) * 15 * scatter;
+          const y = dy * t - (lift + spread) * scatter;
+          return {
+            transform: `translate(${x}px,${y}px) scale(${.45 + (i % 4) * .21})`,
+            opacity: Math.min(1, scatter * 1.5),
+          };
+        });
+        play(dot, 'round-gold', delay + i * 5, 205, frames, 'ease-in-out');
+      }
+    }
+
+    /** @param {Set<number>} previous @param {Set<number>} current
+     *  @param {Map<number, Element>} rings @param {boolean} undo @param {number} count */
+    function crowns(previous, current, rings, undo, count) {
+      const start = undo ? 0 : 650;
+      const leaving = [...previous].filter(id => !current.has(id));
+      const joining = [...current].filter(id => !previous.has(id));
+      const bounds = roundHistory.getBoundingClientRect();
+      /** @type {Map<number, Point>} */
+      const points = new Map();
+      for (const [id, ring] of rings) {
+        const box = ring.getBoundingClientRect();
+        const point = { x: box.left + box.width / 2 - bounds.left, y: box.top + box.height / 2 - bounds.top };
+        points.set(id, point);
+        if (leaving.includes(id)) {
+          const old = decoration('departing-crown', point.x, point.y);
+          old.textContent = '👑';
+          roundHistory.append(old);
+          play(old, 'round-depart', start, 140, [
+            { transform: 'translateY(0)', opacity: 1 },
+            { transform: 'translateY(-10px) scale(1.35)', opacity: 1, offset: .52 },
+            { transform: 'translateY(-21px) scale(.3)', opacity: 0 },
+          ]);
+        }
+        const crown = ring.parentElement?.querySelector('.crown');
+        if (!crown) continue;
+        if (joining.includes(id)) {
+          play(crown, 'round-crown', start + 215, 135, [
+            { transform: 'translateY(-7px) scale(.1)', opacity: 0 },
+            { transform: 'scale(1.58)', opacity: 1, filter: 'drop-shadow(0 0 5px #ffb300)', offset: .6 },
+            { transform: 'scale(1)', opacity: 1, filter: 'none' },
+          ]);
+        } else if (!undo && count % 4 === 0) {
+          play(crown, 'round-gleam', start, 330, [
+            { filter: 'none' }, { filter: 'brightness(1.4) drop-shadow(0 0 4px #ffbb21)' }, { filter: 'none' },
+          ]);
+        }
+      }
+      // 加入或退出并列时可借用留任者作为端点。首次领先、无人正分或另一端不可见时只在本地聚散。
+      const retained = [...current].find(id => previous.has(id) && points.has(id));
+      const anchor = retained === undefined ? undefined : points.get(retained);
+      for (let i = 0; i < Math.max(leaving.length, joining.length); i++) {
+        const from = leaving.length ? points.get(leaving[i % leaving.length]) : anchor;
+        const to = joining.length ? points.get(joining[i % joining.length]) : anchor;
+        if (!from && !to) continue;
+        if (from && to) goldArc(from, to, start + 45);
+        else if (from) goldArc(from, { x: from.x, y: from.y - 24 }, start + 45);
+        else if (to) goldArc({ x: to.x, y: to.y - 20 }, to, start + 45);
+      }
+    }
+
+    let tableX = 0;
+    tableWrap.addEventListener('scroll', () => {
+      // 交接粒子使用表头的起始坐标。横向滚动后直接显示最终皇冠，避免粒子追错列。
+      if (tableWrap.scrollLeft !== tableX) stop(roundHistory);
+      if (tableWrap.scrollLeft !== tableX || tableWrap.scrollTop) {
+        document.querySelector('.row-ghost')?.remove();
+      }
+      tableX = tableWrap.scrollLeft;
+    });
+
+    /** @param {Game} state @param {ReturnType<typeof standings>} result @param {number[]} changes
+     *  @param {boolean} [undo] @param {HTMLElement} [removed] */
+    function round(state, { scores, leaders }, changes, undo = false, removed) {
+      if (!enabled()) return;
+      tableX = tableWrap.scrollLeft;
+      const deltas = changes.map(value => undo ? -value : value);
+      const old = scores.map((score, i) => score - deltas[i]);
+      const previous = leaderIds(state.players, old);
+      const row = tableWrap.querySelector('tbody tr');
+      if (!undo) {
+        const light = decoration('submit-light');
+        btnSubmitRound.append(light);
+        play(light, 'round-submit', 0, 100, [
+          { transform: 'scaleX(1)', opacity: .85 },
+          { transform: 'scaleX(.08)', opacity: .45 },
+        ]);
+        if (row && visible(row.getBoundingClientRect())) {
+          play(row, 'round-in', 500, 300, [
+            { transform: 'translateY(-16px)', opacity: 0 },
+            { transform: 'translateY(0)', opacity: 1 },
+          ]);
+        }
+      } else if (removed) {
+        document.body.append(removed);
+        play(removed, 'round-out', 0, 170, [
+          { transform: 'translateY(0)', opacity: 1 },
+          { transform: 'translateY(-12px)', opacity: 0 },
+        ]);
+        if (row) play(row, 'round-reveal', 150, 160, [
+          { transform: 'translateY(8px)', opacity: 0 },
+          { transform: 'translateY(0)', opacity: 1 },
+        ]);
+      }
+
+      const wrap = tableWrap.getBoundingClientRect();
+      const corner = tableWrap.querySelector('thead th')?.getBoundingClientRect();
+      /** @type {Map<number, Element>} */
+      const rings = new Map();
+      for (const progress of tableWrap.querySelectorAll('.player-progress')) {
+        const ring = progress.querySelector('.progress-ring');
+        if (!ring || !corner) continue;
+        const rect = ring.getBoundingClientRect();
+        if (visible(rect) && rect.left >= corner.right && rect.right <= wrap.right) {
+          rings.set(Number(progress.getAttribute('data-player-id')), ring);
+        }
+      }
+      state.players.forEach(({ id }, i) => {
+        const card = playersGrid.children[i];
+        const ring = rings.get(id);
+        const fill = ring?.querySelector('.ring-fill');
+        if (deltas[i]) {
+          transfer(card, old[i], deltas[i], undo);
+          if (fill) play(fill, 'round-ring', undo ? 120 : 500, 300, [
+            { strokeDashoffset: ringOffset(old[i], state.target) + 'px' },
+            { strokeDashoffset: ringOffset(scores[i], state.target) + 'px' },
+          ]);
+        }
+        if (!ring && previous.has(id) !== leaders.has(id)) {
+          const name = card.querySelector('.player-name');
+          if (name && visible(name.getBoundingClientRect())) play(name, 'round-local', undo ? 0 : 650, 350, [
+            { textShadow: 'none' }, { textShadow: '0 0 8px #ffb700' }, { textShadow: 'none' },
+          ]);
+        }
+      });
+      crowns(previous, leaders, rings, undo, state.rounds.length);
     }
 
     playersGrid.addEventListener('pointermove', e => {
@@ -1898,7 +2229,7 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
     window.addEventListener('resize', () => stop());
     window.addEventListener('pagehide', () => stop());
     document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); });
-    return { roll, stop, scores, diceColors, direction, feedback };
+    return { roll, stop, round, captureRow, diceColors, direction, feedback };
   })();
 
   /** @param {string} str */
@@ -2018,7 +2349,7 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
     const index = Number(e.target.dataset.idx);
     doSubmitRound();
     if (!e.target.isConnected && !winOverlay.open) {
-      playersGrid.querySelectorAll('input')[index].focus();
+      playersGrid.querySelectorAll('input')[index].focus({ preventScroll: true });
     }
   });
 
@@ -2031,9 +2362,9 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
       if (invalid instanceof HTMLInputElement) invalid.reportValidity();
       return;
     }
-    const { winners, scores } = applyGame(next);
-    if (winners.length) showWinOverlay(winners, scores);
-    motion.scores(next.rounds[next.rounds.length - 1].changes);
+    const result = applyGame(next);
+    if (result.winners.length) showWinOverlay(result.winners, result.scores);
+    motion.round(next, result, next.rounds[next.rounds.length - 1].changes);
   }
 
   // 撤销按钮
@@ -2058,9 +2389,12 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
     const next = undoLastRound(game);
     if (!next) return;
     const last = game.rounds[game.rounds.length - 1];
-    applyGame(next);
-    if (btnUndo.disabled || document.activeElement === document.body) btnSubmitRound.focus();
-    motion.scores(last.changes);
+    const top = tableWrap.scrollTop;
+    const removed = motion.captureRow();
+    const result = applyGame(next);
+    tableWrap.scrollTop = top;
+    if (btnUndo.disabled || document.activeElement === document.body) btnSubmitRound.focus({ preventScroll: true });
+    motion.round(next, result, last.changes, true, removed);
   }
 
   // ==================== 显示设置 ====================

@@ -445,7 +445,7 @@ test('显示设置跟随系统并单独保存，减少动态效果同时关闭�
   await page.keyboard.press('Escape');
   assert.deepEqual(await draft(page), ['7', '0']);
   await page.click('#btnSubmitRound');
-  assert.equal(await page.evaluate(() => document.getAnimations().filter(a => a.id === 'score-bump').length), 0);
+  assert.equal(await page.evaluate(() => document.getAnimations().filter(a => a.id.startsWith('round-')).length), 0);
 });
 
 test('战绩复制只含已提交总分，结算标记每位胜者，剪贴板被拒绝时可手动复制', async t => {
@@ -750,4 +750,116 @@ test('减少动态效果实时取消动画，动画接口不可用时仍可计�
   await page.click('#btnSubmitRound');
   assert.deepEqual(await scores(page), ['7', '0']);
   assert.deepEqual((await read(page)).rounds, [{ changes: [7, 0] }]);
+});
+
+test('回合联动先存档，只滚动变化的分数，进度环按正负分回退，撤销时反向飞行', async t => {
+  const page = await open(t, { reducedMotion: 'no-preference' });
+  await seed(page, { players: ['甲', '乙', '丙'], target: 50, rounds: [{ changes: [10, 2, 0] }] });
+  await page.click('#btnRestoreSave');
+  await page.fill('#round-0', '-12');
+  await page.fill('#round-1', '14');
+  for (const undo of [false, true]) {
+    const sample = await page.evaluate(({ key, undo }) => {
+      const original = Element.prototype.animate;
+      let saved;
+      Element.prototype.animate = function(frames, options) {
+        if (options.id.startsWith('round-')) saved ??= JSON.parse(localStorage.getItem(key));
+        return original.call(this, frames, options);
+      };
+      document.querySelector(undo ? '#btnUndo' : '#btnSubmitRound').click();
+      Element.prototype.animate = original;
+      const effects = document.getAnimations().filter(a => a.id.startsWith('round-'));
+      effects.forEach(a => { a.pause(); a.currentTime = 0; });
+      const timing = Object.fromEntries(effects.map(a => {
+        const { delay, duration } = a.effect.getTiming();
+        return [a.id, [delay, duration]];
+      }));
+      const offsets = () => [...document.querySelectorAll('.ring-fill')].map(el =>
+        Math.round(parseFloat(getComputedStyle(el).strokeDashoffset)));
+      const before = offsets();
+      const shifts = [...document.querySelectorAll('.player-score')].map(el =>
+        new DOMMatrix(getComputedStyle(el).transform).m42);
+      const balls = [...document.querySelectorAll('.round-orb')].map(el => [el.textContent, el.classList.contains('returning')]);
+      const unchanged = document.querySelectorAll('.player-card')[2].getAnimations({ subtree: true }).filter(a => a.id).length;
+      effects.forEach(a => a.finish());
+      return { saved, timing, shifts, balls, unchanged, before, after: offsets() };
+    }, { key: gameKey, undo });
+    assert.deepEqual(sample.saved.draft, undo ? ['-12', '14', '0'] : ['0', '0', '0']);
+    assert.equal(sample.saved.rounds.length, undo ? 1 : 2);
+    assert.deepEqual(await scores(page), undo ? ['10', '2', '0'] : ['-2', '16', '0']);
+    assert.deepEqual(sample.shifts, undo ? [44, -44, 0] : [-44, 44, 0]);
+    assert.deepEqual(sample.balls, [['−12', undo], ['+14', undo]]);
+    assert.equal(sample.unchanged, 0);
+    assert.deepEqual(sample.before, undo ? [50, 34, 50] : [40, 48, 50]);
+    assert.deepEqual(sample.after, undo ? [40, 48, 50] : [50, 34, 50]);
+    if (undo) {
+      assert.deepEqual(sample.timing['round-out'], [0, 170]);
+      assert.ok(!sample.timing['round-submit']);
+    } else {
+      assert.deepEqual(sample.timing['round-submit'], [0, 100]);
+      assert.deepEqual(sample.timing['round-orb'], [100, 250]);
+      assert.deepEqual(sample.timing['round-total'], [250, 300]);
+      assert.deepEqual(sample.timing['round-flash'], [400, 250]);
+      assert.deepEqual(sample.timing['round-in'], [500, 300]);
+      assert.deepEqual(sample.timing['round-ring'], [500, 300]);
+    }
+  }
+  await page.waitForFunction(() => !document.querySelector('[data-motion]'));
+});
+
+test('皇冠按稳定 ID 交接，支持首次、并列与退出、无人正分、连续撤销和多人达标', async t => {
+  const page = await open(t, { reducedMotion: 'no-preference' });
+  const players = [27, 8, 91].map(id => ({ id, name: '同名' }));
+  await seed(page, { version: 1, players, target: 50, rounds: [], draft: ['0', '0', '0'] });
+  await page.click('#btnRestoreSave');
+  const snapshots = await page.evaluate(() => {
+    const step = values => {
+      if (values) document.querySelectorAll('.round-input').forEach((el, i) => {
+        el.value = values[i] > 0 ? '+' + values[i] : String(values[i]);
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      document.querySelector(values ? '#btnSubmitRound' : '#btnUndo').click();
+      const ids = [...document.querySelectorAll('.player-progress:has(.crown)')].map(el => +el.dataset.playerId);
+      const count = id => document.getAnimations().filter(a => a.id === id).length;
+      return [ids, count('round-depart'), count('round-crown'), count('round-gold') > 0];
+    };
+    return [
+      step([0, 0, 0]), step([5, 0, 0]), step([0, 5, 0]), step([-1, 0, 0]),
+      step([0, 0, 6]), step([-4, -5, -6]), step(), step([50, 50, 0]),
+    ];
+  });
+  assert.deepEqual(snapshots, [
+    [[], 0, 0, false], [[27], 0, 1, true], [[27, 8], 0, 1, true], [[8], 1, 0, true],
+    [[91], 1, 1, true], [[], 1, 0, true], [[91], 0, 1, true], [[8], 1, 1, true],
+  ]);
+  assert.deepEqual(await page.locator('.overlay-score').allTextContents(), ['54 分', '55 分']);
+  await page.click('#btnDismissWin');
+  await restore(page);
+  assert.equal(await page.locator('[data-motion]').count(), 0);
+  assert.equal(await page.isVisible('#winOverlay'), false);
+});
+
+test('回合表离屏时改用卡片反馈，取消撤销保留草稿，减少动态效果清理临时图层', async t => {
+  const page = await open(t, { viewport: { width: 375, height: 600 }, hasTouch: true, isMobile: true, reducedMotion: 'no-preference' });
+  await page.fill('#playerCount', '10');
+  await page.click('#btnStart');
+  const sample = await page.evaluate(() => {
+    const top = scrollY;
+    document.querySelector('.btn-dice').click();
+    document.querySelector('#btnSubmitRound').click();
+    const effects = document.getAnimations().filter(a => a.id);
+    effects.forEach(a => a.pause());
+    return { same: scrollY === top, ids: effects.map(a => a.id) };
+  });
+  assert.ok(sample.same && sample.ids.includes('round-local'));
+  assert.ok(!sample.ids.includes('round-gold') && !sample.ids.includes('round-in'));
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.waitForSelector('html[data-reduced]');
+  assert.equal(await page.locator('[data-motion]').count(), 0);
+  await page.fill('#round-0', '4');
+  await page.click('#btnUndo');
+  await page.keyboard.press('Escape');
+  assert.equal((await read(page)).draft[0], '4');
+  assert.equal((await read(page)).rounds.length, 1);
+  assert.equal(await page.locator('.row-ghost').count(), 0);
 });
