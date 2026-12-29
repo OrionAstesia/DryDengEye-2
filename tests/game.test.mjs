@@ -1147,3 +1147,149 @@ test('浅深主题下 2–10 人横竖屏布局、热区和显示设置均在可
     }
   }
 });
+
+test('编号与红叉双向切换，热区不动，改选、取消和连点确认不必等动画结束', async t => {
+  const page = await open(t, { reducedMotion: 'no-preference' });
+  const buttons = page.locator('.player-name-row .index');
+  const second = buttons.nth(1);
+  const box = await second.boundingBox();
+  for (const deleting of [true, false]) {
+    const state = await second.evaluate((btn, deleting) => {
+      if (deleting) btn.click();
+      else document.querySelector('.names-caption').click();
+      const number = btn.querySelector('.index-number');
+      const effects = btn.getAnimations({ subtree: true });
+      const spin = number.getAnimations().find(a => a.transitionProperty === 'transform');
+      spin.pause();
+      const { delay, duration } = spin.effect.getTiming();
+      spin.currentTime = delay + duration / 2;
+      const matrix = new DOMMatrix(getComputedStyle(number).transform);
+      const rect = btn.getBoundingClientRect();
+      const hit = document.elementFromPoint(rect.left + 2, rect.top + rect.height / 2) === btn;
+      effects.forEach(a => a.finish());
+      return { rotating: Math.abs(matrix.b) > .001, hit,
+        digit: getComputedStyle(number).opacity, cross: getComputedStyle(btn, '::after').opacity };
+    }, deleting);
+    assert.ok(state.rotating && state.hit);
+    assert.equal(state.digit, deleting ? '0' : '1');
+    assert.equal(state.cross, deleting ? '1' : '0');
+    assert.deepEqual(await second.boundingBox(), box);
+    assert.equal(await second.getAttribute('aria-label'), deleting ? '确认删除玩家 2' : '删除玩家 2');
+  }
+  await buttons.evaluateAll(([first, second]) => { first.click(); second.click(); });
+  assert.equal(await page.locator('.index.deleting').count(), 1);
+  assert.equal(await second.getAttribute('aria-label'), '确认删除玩家 2');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.waitForSelector('html[data-reduced]');
+  await page.click('.names-caption');
+  await second.click();
+  assert.equal(await second.evaluate(btn => btn.getAnimations({ subtree: true }).length), 0);
+  await page.click('.names-caption');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.waitForSelector('html:not([data-reduced])');
+  await second.evaluate(btn => { btn.click(); btn.click(); });
+  assert.equal(await buttons.count(), 2);
+  assert.equal(await second.getAttribute('aria-label'), '删除玩家 2');
+  assert.equal(await second.isDisabled(), true);
+});
+
+test('增减玩家时保留姓名框，中间行确认删除后立即保存，后面的行平滑补位', async t => {
+  const page = await open(t, { reducedMotion: 'no-preference' });
+  const sample = await page.evaluate(key => {
+    const list = document.querySelector('#playerNameInputs');
+    const inputs = list.querySelectorAll('input');
+    inputs.forEach((el, i) => { el.value = ['甲', '乙', '丙'][i]; });
+    const start = document.querySelector('#btnStart');
+    const before = start.getBoundingClientRect().top;
+    const effects = () => document.getAnimations().filter(a => a.id.startsWith('name'));
+    const seek = time => effects().forEach(a => { a.pause(); a.currentTime = time; });
+    document.querySelectorAll('[data-stepper="playerCount"]')[1].click();
+    seek(0);
+    const entering = list.lastElementChild;
+    const alpha = getComputedStyle(entering).opacity;
+    const initial = start.getBoundingClientRect().top;
+    effects().forEach(a => a.finish());
+    const expanded = start.getBoundingClientRect().top;
+    const remove = list.children[1].querySelector('button');
+    remove.click();
+    const pending = list.childElementCount;
+    remove.click();
+    seek(0);
+    const next = list.children[1];
+    const oldTop = next.getBoundingClientRect().top;
+    const outgoing = document.querySelector('.name-exit');
+    const deleted = outgoing.querySelector('.name-exit-value').textContent;
+    const names = JSON.parse(localStorage.getItem(key)).names;
+    seek(155);
+    const midTop = next.getBoundingClientRect().top;
+    effects().forEach(a => a.finish());
+    return { before, initial, expanded, alpha, pending, deleted, names,
+      retained: next.querySelector('input') === inputs[2] && document.activeElement === inputs[2],
+      oldTop, midTop, newTop: next.getBoundingClientRect().top,
+      end: start.getBoundingClientRect().top };
+  }, settingsKey);
+  assert.equal(sample.alpha, '0');
+  assert.equal(sample.before, sample.initial);
+  assert.ok(sample.expanded > sample.before && sample.end === sample.before);
+  assert.equal(sample.pending, 4);
+  assert.deepEqual(sample.names, ['甲', '丙', '']);
+  assert.equal(sample.deleted, '乙');
+  assert.ok(sample.retained && sample.oldTop > sample.midTop && sample.midTop > sample.newTop);
+  await page.waitForFunction(() => !document.querySelector('.name-exit'));
+  await page.evaluate(() => {
+    const [minus, plus] = document.querySelectorAll('[data-stepper="playerCount"]');
+    for (let i = 0; i < 5; i++) { plus.click(); minus.click(); }
+    document.querySelector('#btnStart').click();
+  });
+  assert.deepEqual((await read(page)).players.map(p => p.name), ['甲', '丙', '玩家3']);
+  assert.equal(await page.locator('[data-motion]').count(), 0);
+});
+
+test('新增和撤销回合时旧记录与边框同步移动，最后一轮连同表头退场', async t => {
+  const page = await open(t, { reducedMotion: 'no-preference', viewport: { width: 1080, height: 850 } });
+  await seed(page, { players: ['甲', '乙'], target: 50, rounds: [{ changes: [4, 2] }] });
+  await page.click('#btnRestoreSave');
+  await page.fill('#round-1', '5');
+  const sample = await page.evaluate(() => {
+    const table = document.querySelector('#tableWrap');
+    const rect = () => ({
+      top: table.querySelector('tbody tr:last-child').getBoundingClientRect().top,
+      bottom: table.getBoundingClientRect().bottom,
+      header: table.querySelector('thead th').getBoundingClientRect().top,
+    });
+    const effects = () => document.getAnimations().filter(a => a.id);
+    const seek = time => {
+      for (const a of effects()) {
+        a.pause();
+        a.currentTime = time;
+      }
+      return rect();
+    };
+    const before = rect();
+    document.querySelector('#btnSubmitRound').click();
+    const begin = seek(0);
+    const adding = seek(590);
+    effects().forEach(a => a.finish());
+    const expanded = rect();
+    document.querySelector('#btnUndo').click();
+    const removing = seek(150);
+    effects().forEach(a => a.finish());
+    const end = rect();
+    document.querySelector('#btnUndo').click();
+    document.querySelector('#btnConfirm').click();
+    const ghost = document.querySelector('.history-exit');
+    return { before, begin, adding, expanded, removing, end,
+      out: ghost?.inert && ghost.getAttribute('aria-hidden') === 'true' && !table.childElementCount };
+  });
+  for (const key of ['top', 'bottom']) {
+    assert.ok(Math.abs(sample.begin[key] - sample.before[key]) < 1);
+    assert.ok(sample.before[key] < sample.adding[key] && sample.adding[key] < sample.expanded[key]);
+    assert.ok(sample.end[key] < sample.removing[key] && sample.removing[key] < sample.expanded[key]);
+    assert.equal(sample.before[key], sample.end[key]);
+  }
+  assert.equal(sample.adding.header, sample.removing.header);
+  assert.ok(sample.out);
+  await page.waitForFunction(() => !document.querySelector('.history-exit'));
+  assert.deepEqual((await read(page)).rounds, []);
+  assert.deepEqual(await draft(page), ['4', '2']);
+});

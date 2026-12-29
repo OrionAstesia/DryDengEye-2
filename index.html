@@ -131,7 +131,7 @@ body {
 .btn-stepper:hover { border-color: var(--primary); }
 .btn-stepper:active { background: var(--accent); color: #fff; }
 
-.setup input {
+.setup input, .name-exit-value {
   width: 100%;
   padding: 10px 12px;
   border: 1.5px solid var(--border);
@@ -147,14 +147,21 @@ body {
   border-color: var(--primary);
   box-shadow: 0 0 0 3px rgba(37,99,235,.1);
 }
-.player-names { margin-top: 4px; }
-.player-name-row {
+.names-group { position: relative; }
+.player-names {
+  display: grid;
+  grid-auto-rows: max-content;
+  align-content: start;
+  gap: 8px;
+  overflow: clip;
+  overflow-clip-margin: 4px;
+}
+.player-name-row, .name-exit {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 8px;
 }
-.player-name-row .index {
+.player-name-row .index, .name-exit-index {
   width: 44px;
   height: 44px;
   /* 32px 圆形编号，透明边框保留 44px 点击范围。 */
@@ -169,16 +176,57 @@ body {
   font: 700 1.125rem/1 var(--font);
   flex-shrink: 0;
   cursor: pointer;
-  transition: background .15s;
+  transition: background-color .16s ease-out;
   user-select: none;
+}
+.player-name-row .index { position: relative; }
+/* 只切换圆内的符号，点击范围和键盘焦点保持不动。 */
+.index-number, .player-name-row .index::after {
+  pointer-events: none;
+  transition: transform .24s cubic-bezier(.2,.8,.32,1.45) .055s, opacity .12s .055s;
+}
+.player-name-row .index::after {
+  content: '✕';
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+.player-name-row .index:not(.deleting)::after,
+.index.deleting .index-number {
+  transform: rotate(-90deg) scale(.25);
+  opacity: 0;
+  transition: transform .13s ease-in, opacity .1s ease-in;
+}
+.index.deleting .index-number { transform: rotate(90deg) scale(.25); }
+.player-name-row .index.deleting::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 1.5px solid var(--alert);
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0;
+  animation: delete-wave .32s ease-out;
+}
+@keyframes delete-wave {
+  from { transform: scale(.9); opacity: .8; }
+  to { transform: scale(1.5); opacity: 0; }
 }
 .player-name-row .index:hover {
   filter: brightness(1.15);
 }
-.player-name-row .index.deleting {
+.player-name-row .index.deleting, .name-exit-index {
   background-color: var(--alert);
 }
-.player-name-row input { flex: 1; }
+.player-name-row input, .name-exit-value { flex: 1; min-width: 0; }
+.name-exit-value {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  border-color: var(--danger);
+  line-height: 1.3;
+}
 .btn {
   display: inline-flex;
   align-items: center;
@@ -1171,7 +1219,7 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
         </div>
       </div>
     </div>
-    <div class="form-group">
+    <div class="form-group names-group">
       <div class="names-caption">玩家姓名（可留空自动生成）</div>
       <div class="player-names" id="playerNameInputs"></div>
     </div>
@@ -1576,56 +1624,68 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
   }
 
   // ==================== 动态生成玩家姓名输入框 ====================
-  function renderPlayerNameInputs() {
+  /** @param {boolean} [animate] @param {number} [removeAt] */
+  function renderPlayerNameInputs(animate = false, removeAt = -1) {
     const count = playerCountInput.valueAsNumber;
     const clamped = Number.isInteger(count)
       ? Math.max(Number(playerCountInput.min), Math.min(Number(playerCountInput.max), count))
       : playerNameInputs.childElementCount || Number(playerCountInput.min);
     playerCountInput.value = String(clamped);
 
-    // 读取现有姓名，以便增减时保留
-    const existingInputs = playerNameInputs.querySelectorAll('input');
-    const existingNames = Array.from(existingInputs).map(inp => inp.value);
-
-    playerNameInputs.innerHTML = '';
-    for (let i = 0; i < clamped; i++) {
+    // 保留未删除的输入框和姓名，编号只跟随当前顺序更新。
+    const rows = playerNameInputs.children;
+    if (rows.length === clamped) return;
+    const finish = animate ? motion.captureNames() : undefined;
+    if (removeAt >= 0) rows[removeAt].remove();
+    while (rows.length > clamped) rows[rows.length - 1].remove();
+    while (rows.length < clamped) {
       const row = document.createElement('div');
       row.className = 'player-name-row';
       const index = document.createElement('button');
       index.className = 'index';
-      index.textContent = String(i + 1);
-      index.setAttribute('aria-label', '删除玩家 ' + (i + 1));
-      index.setAttribute('aria-disabled', String(clamped <= Number(playerCountInput.min)));
+      const number = document.createElement('span');
+      number.className = 'index-number';
+      number.setAttribute('aria-hidden', 'true');
+      index.append(number);
       const input = document.createElement('input');
       input.type = 'text';
       input.className = 'player-name-input';
-      input.value = existingNames[i] || '';
-      input.placeholder = '玩家' + (i + 1);
-      input.setAttribute('aria-label', '玩家 ' + (i + 1) + ' 姓名');
       input.maxLength = 20;
       row.append(index, input);
       playerNameInputs.appendChild(row);
     }
+    Array.from(rows).forEach((row, i) => {
+      const index = row.querySelector('button');
+      const input = row.querySelector('input');
+      if (!index || !input) return;
+      index.classList.remove('deleting');
+      index.dataset.number = String(i + 1);
+      index.querySelector('.index-number')?.replaceChildren(String(i + 1));
+      index.setAttribute('aria-label', '删除玩家 ' + (i + 1));
+      index.setAttribute('aria-disabled', String(clamped <= Number(playerCountInput.min)));
+      input.placeholder = '玩家' + (i + 1);
+      input.setAttribute('aria-label', '玩家 ' + (i + 1) + ' 姓名');
+    });
+    finish?.();
   }
 
   playerCountInput.addEventListener('input', () => {
     // 暂时清空或输入 10 的首位时保留姓名。
-    if (playerCountInput.value && playerCountInput.validity.valid) renderPlayerNameInputs();
+    if (playerCountInput.value && playerCountInput.validity.valid) renderPlayerNameInputs(true);
   });
   playerCountInput.addEventListener('change', () => {
     // 有效人数已在 input 时同步，失焦时重建列表会移除即将获得焦点的姓名框。
     if (playerCountInput.valueAsNumber === playerNameInputs.childElementCount) return;
-    renderPlayerNameInputs();
+    renderPlayerNameInputs(true);
     saveSetup();
   });
   setupScreen.addEventListener('input', saveSetup);
 
-  /** 取消所有“待删除”标记：移除 deleting 类并把 ✕ 还原成原来的数字 */
+  /** 取消待删除状态，保留数字节点以便反向播放。 */
   function clearDeletingMarks() {
     playerNameInputs.querySelectorAll('button.deleting').forEach(el => {
       el.classList.remove('deleting');
-      el.setAttribute('aria-label', '删除玩家 ' + el.getAttribute('data-original'));
-      el.textContent = el.getAttribute('data-original') || el.textContent;
+      el.setAttribute('aria-label', '删除玩家 ' + el.getAttribute('data-number'));
     });
   }
 
@@ -1637,18 +1697,16 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
 
     if (indexEl.classList.contains('deleting')) {
       // 第二次点击：删除该玩家
-      indexEl.closest('.player-name-row')?.remove();
-      playerCountInput.value = String(playerNameInputs.childElementCount);
-      renderPlayerNameInputs();
+      const removed = Number(indexEl.dataset.number) - 1;
+      playerCountInput.value = String(playerNameInputs.childElementCount - 1);
+      renderPlayerNameInputs(true, removed);
       saveSetup();
       const names = playerNameInputs.querySelectorAll('input');
-      names[Math.min(Number(indexEl.dataset.original), names.length) - 1].focus();
+      names[Math.min(removed, names.length - 1)].focus();
     } else {
       // 第一次点击：标记为待删除（取消其他标记）
       clearDeletingMarks();
-      indexEl.dataset.original = indexEl.textContent || '';
-      indexEl.setAttribute('aria-label', '确认删除玩家 ' + indexEl.dataset.original);
-      indexEl.textContent = '✕';
+      indexEl.setAttribute('aria-label', '确认删除玩家 ' + indexEl.dataset.number);
       indexEl.classList.add('deleting');
     }
   });
@@ -2314,6 +2372,61 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
         rect.left < innerWidth && rect.right > 0;
     }
 
+    // 增删前记下正在显示的位置，连点时从上一段动画的当前帧继续。
+    function captureNames() {
+      const group = playerNameInputs.parentElement;
+      if (!group || !enabled()) return;
+      const bounds = group.getBoundingClientRect();
+      const height = playerNameInputs.getBoundingClientRect().height;
+      const before = new Map(Array.from(playerNameInputs.children, row =>
+        [row, row.getBoundingClientRect().top - bounds.top]));
+      stop(group);
+      return () => {
+        const after = Array.from(playerNameInputs.children);
+        const next = playerNameInputs.getBoundingClientRect().height;
+        const top = group.getBoundingClientRect().top;
+        const positions = after.map(row => row.getBoundingClientRect().top - top);
+        const ease = 'cubic-bezier(.22,.75,.25,1)';
+        const delay = next < height ? 70 : 0;
+        play(playerNameInputs, 'names-height', delay, 240, [
+          { height: height + 'px' }, { height: next + 'px' },
+        ], ease);
+        after.forEach((row, i) => {
+          const old = before.get(row);
+          if (old === undefined) {
+            play(row, 'name-in', (i - before.size) * 20, 230, [
+              { transform: 'translateY(-12px) scale(.97)', opacity: 0 },
+              { transform: 'translateY(0) scale(1)', opacity: 1 },
+            ], ease);
+          } else if (old !== positions[i]) {
+            play(row, 'name-shift', delay, 240, [
+              { transform: `translateY(${old - positions[i]}px)` }, { transform: 'translateY(0)' },
+            ], ease);
+          }
+        });
+        // 退出行只保留显示文字，不占用玩家名额，也不参与输入、保存或焦点导航。
+        for (const [row, y] of before) {
+          if (row.isConnected) continue;
+          const input = row.querySelector('input');
+          if (!input) continue;
+          const ghost = decoration('name-exit', 0, y);
+          ghost.style.width = '100%';
+          const index = document.createElement('span');
+          index.className = 'name-exit-index';
+          index.textContent = '✕';
+          const name = document.createElement('span');
+          name.className = 'name-exit-value';
+          name.textContent = input.value || input.placeholder;
+          ghost.append(index, name);
+          group.append(ghost);
+          play(ghost, 'name-out', 0, 160, [
+            { transform: 'translateY(0) scale(1)', opacity: 1 },
+            { transform: 'translateY(-10px) scale(.94)', opacity: 0 },
+          ]);
+        }
+      };
+    }
+
     /** @param {Element} card @param {number} old @param {number} delta @param {boolean} undo */
     function transfer(card, old, delta, undo) {
       const row = card.querySelector('.score-row');
@@ -2379,6 +2492,20 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
       if (!enabled() || !row || tableWrap.scrollTop > 0) return;
       const box = row.getBoundingClientRect();
       if (!visible(box)) return;
+      // 撤销唯一一轮时，表头和面板一起退场，避免只剩一排悬空的数字。
+      if (!row.nextElementSibling) {
+        const panel = roundHistory.getBoundingClientRect();
+        const exit = decoration('history-exit', panel.left + scrollX, panel.top + scrollY);
+        exit.style.width = panel.width + 'px';
+        exit.inert = true;
+        exit.dataset.left = String(tableWrap.scrollLeft);
+        const copy = /** @type {HTMLElement} */ (roundHistory.cloneNode(true));
+        copy.removeAttribute('id');
+        copy.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'));
+        copy.querySelectorAll('[data-motion]').forEach(el => el.remove());
+        exit.append(copy);
+        return exit;
+      }
       const wrap = tableWrap.getBoundingClientRect();
       const top = tableWrap.querySelector('thead')?.getBoundingClientRect().bottom ?? box.top;
       const ghost = decoration('row-ghost', wrap.left + scrollX, top + scrollY);
@@ -2393,6 +2520,59 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
         ghost.append(copy);
       }
       return ghost;
+    }
+
+    /** @param {boolean} undo @param {HTMLElement} [removed] */
+    function moveRecords(undo, removed) {
+      const body = tableWrap.querySelector('tbody');
+      const row = body?.querySelector('tr');
+      if (undo) {
+        if (!removed) return;
+        document.body.append(removed);
+        const last = removed.querySelector('.round-table-wrap');
+        if (last) {
+          last.scrollLeft = Number(removed.dataset.left);
+          play(removed, 'round-out', 0, 240, [
+            { clipPath: 'inset(0 0 0% round 12px)', opacity: 1 },
+            { clipPath: 'inset(0 0 100% round 12px)', opacity: 0 },
+          ], 'ease-in-out');
+          return;
+        }
+        play(removed, 'round-out', 0, 170, [
+          { transform: 'translateY(0) scaleY(1)', opacity: 1 },
+          { transform: 'translateY(-14px) scaleY(.6)', opacity: 0 },
+        ]);
+      }
+      if (!body || !row || tableWrap.scrollTop > 0) return;
+      const box = row.getBoundingClientRect();
+      if (!visible(box)) return;
+      const delay = undo ? 70 : 500;
+      const duration = undo ? 240 : 300;
+      const ease = 'cubic-bezier(.25,.7,.25,1)';
+      const shift = undo ? (removed?.offsetHeight ?? box.height) : -box.height;
+      // 在表体发生位移前测量，避免把撤销动画的临时溢出当作滚动区。
+      const fits = tableWrap.scrollHeight <= tableWrap.clientHeight;
+      // 整体移动表体，固定表头和首列。旧记录在新行展开前仍占据原来的位置。
+      play(body, 'round-shift', delay, duration, [
+        { transform: `translateY(${shift}px)` }, { transform: 'translateY(0)' },
+      ], ease);
+      if (!undo) {
+        if (!row.nextElementSibling) play(roundHistory, 'history-in', 0, 230, [
+          { opacity: 0 }, { opacity: 1 },
+        ]);
+        play(row, 'round-in', delay, duration, [
+          { opacity: 0, filter: 'brightness(1.4)' },
+          { opacity: 1, filter: 'brightness(1)' },
+        ]);
+      }
+      // 表格尚未填满滚动区时，边框跟着行一起伸缩。
+      if (fits) {
+        const height = tableWrap.getBoundingClientRect().height;
+        play(tableWrap, 'round-height', delay, duration, [
+          { height: height + shift + 'px', overflowY: 'hidden' },
+          { height: height + 'px', overflowY: 'hidden' },
+        ], ease);
+      }
     }
 
     /** @typedef {{x: number, y: number}} Point */
@@ -2487,7 +2667,6 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
       const deltas = changes.map(value => undo ? -value : value);
       const old = scores.map((score, i) => score - deltas[i]);
       const previous = leaderIds(state.players, old);
-      const row = tableWrap.querySelector('tbody tr');
       if (!undo) {
         const light = decoration('submit-light');
         btnSubmitRound.append(light);
@@ -2495,23 +2674,8 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
           { transform: 'scaleX(1)', opacity: .85 },
           { transform: 'scaleX(.08)', opacity: .45 },
         ]);
-        if (row && visible(row.getBoundingClientRect())) {
-          play(row, 'round-in', 500, 300, [
-            { transform: 'translateY(-16px)', opacity: 0 },
-            { transform: 'translateY(0)', opacity: 1 },
-          ]);
-        }
-      } else if (removed) {
-        document.body.append(removed);
-        play(removed, 'round-out', 0, 170, [
-          { transform: 'translateY(0)', opacity: 1 },
-          { transform: 'translateY(-12px)', opacity: 0 },
-        ]);
-        if (row) play(row, 'round-reveal', 150, 160, [
-          { transform: 'translateY(8px)', opacity: 0 },
-          { transform: 'translateY(0)', opacity: 1 },
-        ]);
       }
+      moveRecords(undo, removed);
 
       const wrap = tableWrap.getBoundingClientRect();
       const corner = tableWrap.querySelector('thead th')?.getBoundingClientRect();
@@ -2790,7 +2954,7 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
       if (document.hidden) suspend();
       else document.documentElement.removeAttribute('data-paused');
     });
-    return { roll, stop, round, captureRow, diceColors, direction, feedback };
+    return { roll, stop, round, captureNames, captureRow, diceColors, direction, feedback };
   })();
 
   /** @param {string} str */
