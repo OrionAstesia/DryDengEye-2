@@ -1293,3 +1293,110 @@ test('新增和撤销回合时旧记录与边框同步移动，最后一轮连�
   assert.deepEqual((await read(page)).rounds, []);
   assert.deepEqual(await draft(page), ['4', '2']);
 });
+
+test('历史编辑按编号区分同名玩家，重算每轮累计分和皇冠，保留草稿与加扣方向', async t => {
+  const page = await open(t);
+  const players = [{ id: 19, name: '同名' }, { id: 3, name: '同名' }, { id: 5, name: '<甲>' }];
+  const rounds = [{ changes: [5, 1, 0] }, { changes: [2, 3, 0] }, { changes: [-1, 1, 4] }];
+  const state = { version: 1, players, target: 50, rounds, draft: ['0', '-', '+7'] };
+  await seed(page, state);
+  await page.click('#btnRestoreSave');
+  const toggle = page.locator('.btn-direction').first();
+  await toggle.click();
+  const edit = page.getByRole('button', { name: '编辑第 1 回合' });
+  await edit.click();
+  assert.deepEqual(await page.locator('#editRows label').allTextContents(), ['1. 同名', '2. 同名', '3. <甲>']);
+  await page.locator('#editRows button').first().click();
+  await page.fill('#edit-1', '8');
+  assert.deepEqual(await page.locator('.edit-total').allTextContents(), ['-4', '12', '4']);
+  assert.deepEqual(await read(page), state);
+  await page.press('#edit-1', 'Enter');
+  assert.ok(await edit.evaluate(button => button === document.activeElement));
+  assert.deepEqual(await page.locator('.cell-total').allTextContents(), ['-4', '12', '4', '-3', '11', '0', '-5', '8', '0']);
+  assert.deepEqual((await page.locator('.cell-change').allTextContents()).slice(-3), ['-5', '+8', '0']);
+  assert.equal(await page.getAttribute('.player-progress:has(.crown)', 'data-player-id'), '3');
+  assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
+  assert.deepEqual(await draft(page), state.draft);
+  rounds[0] = { changes: [-5, 8, 0] };
+  assert.deepEqual(await read(page), state);
+  await restore(page);
+  assert.deepEqual(await scores(page), ['-4', '12', '4']);
+  assert.deepEqual(await draft(page), state.draft);
+});
+
+test('历史编辑拒绝非法、全零和导致中途提前达标的修改，取消与 Esc 保留记录', async t => {
+  const page = await open(t);
+  const rounds = [{ changes: [2, 1] }, { changes: [7, 0] }, { changes: [-5, 0] }];
+  await seed(page, { players: ['甲', '乙'], target: 50, rounds });
+  await page.click('#btnRestoreSave');
+  const original = await read(page);
+  const edit = page.getByRole('button', { name: '编辑第 1 回合' });
+  await edit.click();
+  await page.fill('#edit-1', '0');
+  for (const [value, message] of [['-1000', /整数/], ['1.5', /整数/], ['0', /不为 0/], ['43', /第 2 回合提前达标/]]) {
+    await page.fill('#edit-0', value);
+    await page.click('#btnSaveEdit');
+    assert.ok(await page.isVisible('#editError'));
+    assert.match(await page.textContent('#editError'), message);
+    assert.deepEqual(await read(page), original);
+  }
+  await page.focus('#btnSaveEdit');
+  await page.keyboard.press('Control+z');
+  await page.click('#btnCancelEdit');
+  await edit.click();
+  assert.equal(await page.inputValue('#edit-0'), '2');
+  await page.fill('#edit-0', '-999');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.isVisible('#editRoundDialog'), false);
+  assert.deepEqual(await read(page), original);
+  assert.deepEqual(await scores(page), ['4', '1']);
+});
+
+test('历史编辑可改变共同获胜名单、恢复计分，撤销仍取修改后的最新回合', async t => {
+  const page = await open(t);
+  const rounds = [{ changes: [4, 5] }, { changes: [3, 2] }];
+  await seed(page, { players: ['甲', '乙'], target: 50, rounds });
+  await page.click('#btnRestoreSave');
+  await page.click('[data-round="1"]');
+  await page.fill('#edit-0', '46');
+  await page.fill('#edit-1', '52');
+  await page.click('#btnSaveEdit');
+  assert.deepEqual(await page.locator('.overlay-score').allTextContents(), ['50 分', '57 分']);
+  assert.equal(await page.isDisabled('#btnSubmitRound'), true);
+  await page.click('#btnDismissWin');
+  await page.click('[data-round="0"]');
+  await page.fill('#edit-0', '3');
+  await page.click('#btnSaveEdit');
+  assert.deepEqual(await page.locator('.overlay-score').allTextContents(), ['57 分']);
+  await page.click('#btnDismissWin');
+  await page.click('[data-round="1"]');
+  await page.fill('#edit-1', '-999');
+  await page.click('#btnSaveEdit');
+  assert.equal(await page.isVisible('#winOverlay'), false);
+  assert.equal(await page.isDisabled('#btnSubmitRound'), false);
+  assert.deepEqual(await scores(page), ['49', '-994']);
+  await page.click('#btnUndo');
+  assert.deepEqual(await draft(page), ['46', '-999']);
+  assert.deepEqual((await read(page)).rounds, [{ changes: [3, 5] }]);
+});
+
+test('历史编辑在窄屏长表中可触控修改末位玩家，保存后保留双向滚动位置', async t => {
+  const page = await open(t, { isMobile: true, hasTouch: true, viewport: { width: 320, height: 640 } });
+  const players = Array.from({ length: 10 }, (_, i) => '玩家' + (i + 1));
+  const rounds = Array.from({ length: 22 }, () => ({ changes: players.map((_, i) => i - 1) }));
+  await seed(page, { players, target: 500, rounds });
+  await page.tap('#btnRestoreSave');
+  const table = page.locator('#tableWrap');
+  await table.scrollIntoViewIfNeeded();
+  await table.evaluate(el => el.scrollTo(158, 220));
+  const position = () => table.evaluate(el => [el.scrollLeft, el.scrollTop]);
+  const before = await position();
+  const box = await table.locator('[data-round="16"]').boundingBox();
+  await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+  assert.equal(await page.textContent('#editTitle'), '编辑第 17 回合');
+  assert.ok(await page.locator('#editRows').evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight > el.clientHeight));
+  await page.locator('#editRows button').last().tap();
+  await page.tap('#btnSaveEdit');
+  assert.equal((await read(page)).rounds[16].changes[9], -8);
+  assert.deepEqual(await position(), before);
+});

@@ -1077,6 +1077,82 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
   border-right: 1px solid var(--border);
 }
 .round-table thead .col-round { z-index: 2; }
+.round-table tbody .col-round { padding: 2px 0; }
+.btn-edit-round {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 3px;
+  background: transparent;
+  border: 0;
+  color: var(--primary-dark);
+  font: inherit;
+  cursor: pointer;
+  outline-offset: -3px;
+}
+.btn-edit-round:hover { background: var(--border); }
+.btn-edit-round svg { flex: none; }
+#editRoundDialog {
+  width: min(440px, calc(100% - 24px));
+  padding: 0;
+}
+#editRoundForm {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 36px);
+  padding: clamp(12px, 4vw, 20px);
+}
+#editRoundForm p { font-size: .875rem; margin-top: 6px; }
+.edit-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 112px 66px;
+  align-items: center;
+  gap: 6px;
+  text-align: left;
+}
+.edit-head { color: var(--text-secondary); font-size: .8rem; margin: 14px 0 4px; }
+.edit-head span:nth-child(2) { text-align: center; }
+.edit-head span:last-child, .edit-total { text-align: right; }
+#editRows { overflow-y: auto; overscroll-behavior: contain; }
+.edit-row { padding-block: 6px; border-top: 1px solid var(--border); }
+.edit-row label { overflow-wrap: anywhere; font-size: .9rem; }
+.edit-value {
+  display: flex;
+  background: var(--soft);
+  border-radius: 9px;
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.edit-value :is(input, button) {
+  background: transparent;
+  border: none;
+  border-radius: 9px;
+  outline-offset: -2px;
+  color: var(--text);
+  text-align: center;
+  font: 700 1rem var(--font);
+  min-width: 0;
+}
+.edit-value button {
+  flex: 0 0 44px;
+  color: var(--primary-dark);
+  font-size: 1.2rem;
+  cursor: pointer;
+}
+.edit-value input { width: 100%; box-shadow: inset 1px 0 var(--border); border-radius: 0 9px 9px 0; }
+.edit-value input[aria-invalid="true"] { background: var(--danger-light); color: var(--danger); }
+.edit-total { font-weight: 700; font-variant-numeric: tabular-nums; }
+.edit-total.changed { color: var(--primary-dark); }
+.edit-total.reached { color: var(--success); }
+#editError { color: var(--danger); }
+#editRoundForm .dialog-actions { margin-top: 12px; }
+@media (max-height: 420px) {
+  #editRoundForm { padding-block: 10px; }
+  #editRoundForm .edit-head { margin-top: 6px; }
+  #editHint { display: none; }
+}
 .round-table tbody tr:last-child > * { border-bottom: none; }
 .round-table tbody tr:nth-child(even) td { background: var(--soft); }
 .round-table tbody tr:hover > * { background: var(--bg); }
@@ -1146,6 +1222,7 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
 .row-ghost > span:first-child {
   z-index: 1;
   font-weight: 600;
+  padding: 2px 0;
   background: var(--soft);
   line-height: 36px;
 }
@@ -1254,6 +1331,20 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
 </div>
 
 <canvas id="motionLayer" width="0" height="0" aria-hidden="true" hidden></canvas>
+
+<dialog id="editRoundDialog" aria-labelledby="editTitle" aria-describedby="editHint">
+  <form id="editRoundForm" novalidate>
+    <h2 id="editTitle"></h2>
+    <p id="editHint">修改本回合的加扣分，后续累计分会自动重算。</p>
+    <div class="edit-grid edit-head" aria-hidden="true"><span>玩家</span><span>本回合</span><span>最新总分</span></div>
+    <div id="editRows"></div>
+    <p id="editError" role="alert" hidden></p>
+    <div class="dialog-actions">
+      <button type="button" class="btn btn-secondary" id="btnCancelEdit">取消</button>
+      <button type="submit" class="btn btn-primary" id="btnSaveEdit">保存修改</button>
+    </div>
+  </form>
+</dialog>
 
 <dialog id="winOverlay" aria-labelledby="winTitle">
   <canvas id="victoryLayer" width="0" height="0" aria-hidden="true" hidden></canvas>
@@ -1392,16 +1483,28 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
     return { scores, cumul, winners, leaders: leaderIds(players, scores) };
   }
 
-  /** @param {Game} state @returns {Game | null} */
-  function submitRound(state) {
-    if (standings(state).winners.length) return null;
+  /** @param {string[]} values */
+  function parseChanges(values) {
     const changes = [];
-    for (const raw of state.draft) {
+    for (const raw of values) {
       const value = parseRoundScore(raw);
       if (value === null) return null;
       changes.push(value);
     }
-    if (changes.every(value => value === 0)) return null;
+    return changes.some(value => value !== 0) ? changes : null;
+  }
+
+  /** 已达标的游戏不能再有后续回合。编辑和恢复存档共用此约束。
+   * @param {number[][]} cumul @param {number} target */
+  function earlyWin(cumul, target) {
+    return cumul.findIndex((row, i) => i < cumul.length - 1 && row.some(score => score >= target));
+  }
+
+  /** @param {Game} state @returns {Game | null} */
+  function submitRound(state) {
+    if (standings(state).winners.length) return null;
+    const changes = parseChanges(state.draft);
+    if (!changes) return null;
     return {
       ...state,
       rounds: [...state.rounds, { changes }],
@@ -1496,8 +1599,7 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
       draft.every(raw => typeof raw === 'string' && !/[\r\n]/.test(raw)));
     const state = { players, target, rounds, draft };
     const { cumul } = standings(state);
-    // 已达标的游戏不能再有后续回合。
-    check(!cumul.some((row, i) => i < rounds.length - 1 && row.some(score => score >= target)));
+    check(earlyWin(cumul, target) === -1);
     return state;
   }
 
@@ -1527,6 +1629,10 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
   const btnSubmitRound = /** @type {HTMLButtonElement} */ ($('#btnSubmitRound'));
   const roundHistory = $('#roundHistory');
   const tableWrap = $('#tableWrap');
+  const editDialog = dialogById('editRoundDialog');
+  const editForm = $('#editRoundForm');
+  const editRows = $('#editRows');
+  const editError = $('#editError');
   const winOverlay = dialogById('winOverlay');
   const winResults = $('#winResults');
   const confirmOverlay = dialogById('confirmOverlay');
@@ -1887,7 +1993,11 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
       rh += '</tr></thead><tbody>';
       for (let r = game.rounds.length - 1; r >= 0; r--) {
         const round = game.rounds[r];
-        rh += `<tr><th scope="row" class="col-round">${r + 1}</th>`;
+        rh += `<tr><th scope="row" class="col-round"><button class="btn-edit-round" data-round="${r}"
+          aria-haspopup="dialog" aria-label="编辑第 ${r + 1} 回合" title="编辑第 ${r + 1} 回合">${r + 1}<svg
+          width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+          stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path
+          d="M15 5l4 4M4 20l4.5-1L21 6.5 17.5 3 5 15.5Z"/></svg></button></th>`;
         for (let i = 0; i < game.players.length; i++) {
           const total = cumul[r][i];
           const change = round.changes[i];
@@ -2509,6 +2619,7 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
       const wrap = tableWrap.getBoundingClientRect();
       const top = tableWrap.querySelector('thead')?.getBoundingClientRect().bottom ?? box.top;
       const ghost = decoration('row-ghost', wrap.left + scrollX, top + scrollY);
+      ghost.inert = true;
       ghost.style.width = tableWrap.clientWidth + 'px';
       ghost.style.height = box.height + 'px';
       for (const cell of row.children) {
@@ -3091,6 +3202,123 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
     if (result.winners.length) showWinOverlay(result.winners, result.scores);
     motion.round(next, result, next.rounds[next.rounds.length - 1].changes);
   }
+
+  // ==================== 编辑已提交回合 ====================
+  // 弹窗独立保存临时输入，取消时不需要回滚本轮草稿或存档。
+  /** @param {HTMLInputElement} input */
+  function previewEdit(input) {
+    const total = input.closest('.edit-row')?.querySelector('.edit-total');
+    if (!total) return;
+    const value = parseRoundScore(input.value);
+    const score = Number(input.dataset.base) + (value ?? 0);
+    input.setAttribute('aria-invalid', String(value === null));
+    total.textContent = value === null ? '—' : String(score);
+    total.classList.toggle('changed', value !== Number(input.defaultValue));
+    total.classList.toggle('reached', value !== null && score >= game.target);
+    editError.hidden = true;
+    editError.textContent = '';
+  }
+
+  tableWrap.addEventListener('click', e => {
+    if (!(e.target instanceof Element)) return;
+    const button = e.target.closest('.btn-edit-round');
+    if (!button || editDialog.open) return;
+    const r = Number(button.getAttribute('data-round'));
+    const round = game.rounds[r];
+    if (!round) return;
+    motion.stop(roundHistory);
+    const { scores } = standings(game);
+    editForm.dataset.round = String(r);
+    $('#editTitle').textContent = '编辑第 ' + (r + 1) + ' 回合';
+    editRows.replaceChildren();
+    game.players.forEach(({ name }, i) => {
+      const row = document.createElement('div');
+      row.className = 'edit-grid edit-row';
+      row.innerHTML = `<label for="edit-${i}"></label>
+        <div class="edit-value">
+          <button type="button" title="切换正负" aria-label="玩家 ${i + 1} 切换正负">±</button>
+          <input type="text" id="edit-${i}" inputmode="numeric" autocomplete="off" aria-describedby="preview-${i} editError">
+        </div>
+        <output class="edit-total" id="preview-${i}" for="edit-${i}" aria-label="最新总分"></output>`;
+      const label = row.querySelector('label');
+      const input = row.querySelector('input');
+      if (!label || !input) return;
+      label.textContent = (i + 1) + '. ' + name;
+      input.defaultValue = String(round.changes[i]);
+      input.dataset.base = String(scores[i] - round.changes[i]);
+      input.autofocus = i === 0;
+      previewEdit(input);
+      editRows.append(row);
+    });
+    editDialog.showModal();
+    editRows.scrollTop = 0;
+    editRows.querySelector('input')?.select();
+  });
+
+  editRows.addEventListener('input', e => {
+    if (e.target instanceof HTMLInputElement) previewEdit(e.target);
+  });
+  editRows.addEventListener('click', e => {
+    if (!(e.target instanceof HTMLButtonElement)) return;
+    const input = e.target.nextElementSibling;
+    if (!(input instanceof HTMLInputElement)) return;
+    input.value = input.value.startsWith('-') ? input.value.slice(1) : '-' + input.value.replace(/^\+/, '');
+    previewEdit(input);
+    input.focus();
+    if (Number(input.value) === 0) input.setSelectionRange(input.value.startsWith('-') ? 1 : 0, input.value.length);
+  });
+  $('#btnCancelEdit').addEventListener('click', () => editDialog.close());
+
+  /** @param {string} message @param {HTMLInputElement} input */
+  function rejectEdit(message, input) {
+    editError.textContent = message;
+    editError.hidden = false;
+    input.focus();
+    input.select();
+  }
+
+  editForm.addEventListener('submit', e => {
+    e.preventDefault();
+    const r = Number(editForm.dataset.round);
+    if (!editDialog.open || !game.rounds[r]) return;
+    const inputs = Array.from(editRows.querySelectorAll('input'));
+    const changes = parseChanges(inputs.map(input => input.value));
+    if (!changes) {
+      const invalid = inputs.find(input => parseRoundScore(input.value) === null);
+      if (invalid) rejectEdit('请输入 -999 到 999 之间的整数。', invalid);
+      else rejectEdit('本回合至少需要一位玩家的分数不为 0。', inputs[0]);
+      return;
+    }
+    if (changes.every((value, i) => value === game.rounds[r].changes[i])) {
+      editDialog.close();
+      return;
+    }
+    const rounds = game.rounds.slice();
+    rounds[r] = { changes };
+    const next = { ...game, rounds };
+    const { cumul } = standings(next);
+    const conflict = earlyWin(cumul, next.target);
+    if (conflict >= 0) {
+      const i = cumul[conflict].findIndex(score => score >= next.target);
+      rejectEdit(`玩家 ${i + 1} 将在第 ${conflict + 1} 回合提前达标。请调整分数，或先撤销后续回合。`, inputs[i]);
+      return;
+    }
+
+    const top = tableWrap.scrollTop;
+    const previousWinners = standings(game).winners;
+    // 0 分时的扣分模式只存在于控件中，编辑前后也应保持。
+    const directions = Array.from(playersGrid.children, card => card.classList.contains('deduct'));
+    editDialog.close();
+    const { winners, scores } = applyGame(next);
+    directions.forEach((deduct, i) => setDirection(playersGrid.children[i], deduct));
+    tableWrap.scrollTop = top;
+    const edited = tableWrap.querySelector(`button[data-round="${r}"]`);
+    if (edited instanceof HTMLButtonElement) edited.focus({ preventScroll: true });
+    if (winners.length && (winners.length !== previousWinners.length ||
+        winners.some(player => !previousWinners.includes(player)))) {
+      showWinOverlay(winners, scores);
+    }
+  });
 
   // 撤销按钮
   btnUndo.addEventListener('click', requestUndo);
