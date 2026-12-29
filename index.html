@@ -540,11 +540,14 @@ body {
 .btn-dice > * { pointer-events: none; }
 .dice-shadow {
   position: absolute;
-  inset: 7px 4px 2px;
-  border-radius: 9px;
-  background: var(--line);
-  box-shadow: 0 2px 4px rgb(15 23 42 / 12%);
-  transition: translate .18s ease-out, box-shadow .18s ease-out;
+  inset: auto 0 -3px;
+  height: 14px;
+  /* 投影贴近底边，渐隐到透明。翻滚时仍围绕投影中心收放。 */
+  background: radial-gradient(ellipse closest-side, rgb(15 23 42 / 30%), rgb(15 23 42 / 14%) 52%, transparent);
+  transition: translate .18s ease-out, scale .18s ease-out, opacity .18s ease-out;
+}
+[data-theme="dark"] .dice-shadow {
+  background: radial-gradient(ellipse closest-side, rgb(0 0 0 / 68%), rgb(0 0 0 / 32%) 52%, transparent);
 }
 .dice-tilt, .dice-cube {
   display: block;
@@ -567,7 +570,8 @@ body {
   }
   :root:not([data-reduced]) .btn-dice:enabled:hover:not(:active, .rolling) .dice-shadow {
     translate: 0 2px;
-    box-shadow: 0 4px 8px var(--line);
+    scale: 1.08 1.3;
+    opacity: .68;
   }
 }
 :root:not([data-reduced]) .btn-dice:enabled:active .dice-tilt {
@@ -591,6 +595,10 @@ body {
   background: linear-gradient(145deg, var(--card-bg), var(--tint) 70%);
   box-shadow: inset 0 0 0 1px var(--line), inset 0 -3px 3px var(--line);
   transform: rotateY(var(--side, 0deg)) rotateX(var(--cap, 0deg)) translateZ(19px);
+}
+[data-theme="dark"] .dice-face {
+  background: linear-gradient(35deg, var(--card-bg), var(--tint) 70%);
+  box-shadow: inset 0 0 0 1px var(--line), inset 0 3px 3px var(--line);
 }
 /* 六块直角内衬常驻，边长 36px、距中心 18px，恰好闭合成内层立方体。 */
 .dice-face::before {
