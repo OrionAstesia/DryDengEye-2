@@ -945,21 +945,42 @@ test('回合表离屏时改用卡片反馈，取消撤销保留草稿，减少�
   assert.equal(await page.locator('.row-ghost').count(), 0);
 });
 
-test('60%、80%、90% 提示只跟随累计分，扣分、撤销和恢复后同步升降', async t => {
+test('40%、60%、80% 提示只跟随累计分，扣分、撤销和恢复后同步升降', async t => {
   const page = await open(t, { reducedMotion: 'no-preference' });
-  await seed(page, { players: ['甲', '乙', '丙', '丁'], target: 100, rounds: [{ changes: [59, 60, 80, 90] }] });
+  await seed(page, { players: ['甲', '乙', '丙', '丁'], target: 50, rounds: [{ changes: [19, 20, 30, 40] }] });
   await page.click('#btnRestoreSave');
   const tiers = () => page.locator('.player-card').evaluateAll(cards => cards.map(el => el.dataset.heat));
-  const initial = ['0', '60', '80', '90'];
+  const initial = ['0', '40', '60', '80'];
   assert.deepEqual(await tiers(), initial);
+  assert.deepEqual(await page.locator('.player-progress').evaluateAll(rings => rings.map(el => el.dataset.heat)), initial);
+  const halos = () => page.locator('.player-card').evaluateAll(cards =>
+    cards.map(card => getComputedStyle(card, '::after').boxShadow));
+  const glow = await halos();
+  assert.deepEqual(glow.slice(0, 2), ['none', 'none']);
+  assert.notEqual(glow[2], 'none');
+  assert.notEqual(glow[3], 'none');
+  assert.notEqual(glow[2], glow[3]);
+  const trail = page.locator('.heat-trail');
+  assert.equal(await trail.count(), 1);
+  const supportsSparks = await page.evaluate(() =>
+    CSS.supports('(offset-path: inset(0 round 12px)) and (animation-composition: add)'));
+  if (supportsSparks) {
+    assert.equal(await trail.evaluate(el => getComputedStyle(el).pointerEvents), 'none');
+    const lives = await trail.evaluate(el => el.getAnimations({ subtree: true })
+      .filter(a => a.animationName === 'ember').map(a => a.effect.getTiming().duration));
+    assert.ok(new Set(lives).size > 1);
+  }
   assert.equal(await page.locator('.ring-glint').count(), 3);
   assert.equal(await page.locator('.player-score').last().evaluate(el => getComputedStyle(el).animationName), 'score-light');
   for (const [i, value] of ['1', '-1', '-1', '-1'].entries()) await page.fill('#round-' + i, value);
   assert.deepEqual(await tiers(), initial);
   await page.click('#btnSubmitRound');
-  assert.deepEqual(await tiers(), ['60', '0', '60', '80']);
+  assert.deepEqual(await tiers(), ['40', '0', '40', '60']);
+  assert.deepEqual(await halos(), ['none', 'none', 'none', glow[2]]);
+  assert.equal(await trail.count(), 0);
   await page.click('#btnUndo');
   assert.deepEqual(await tiers(), initial);
+  assert.deepEqual(await halos(), glow);
   await restore(page);
   assert.deepEqual(await tiers(), initial);
   assert.equal(await page.isVisible('#winOverlay'), false);
@@ -967,6 +988,8 @@ test('60%、80%、90% 提示只跟随累计分，扣分、撤销和恢复后同�
   await page.waitForSelector('html[data-reduced]');
   assert.equal(await page.evaluate(() => document.getAnimations().length), 0);
   assert.deepEqual(await tiers(), initial);
+  assert.deepEqual(await halos(), glow);
+  assert.equal(await trail.isVisible(), false);
 });
 
 test('多人达标逐个结算，前后景都绘制，关闭后释放，撤销重提可再次庆祝', async t => {

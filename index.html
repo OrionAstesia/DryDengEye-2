@@ -343,8 +343,8 @@ body {
   opacity: 0;
   animation: trace-ring 2.8s .8s ease-in-out infinite;
 }
-.player-card:is([data-heat="80"], [data-heat="90"]) { position: relative; }
-.player-card:is([data-heat="80"], [data-heat="90"])::before {
+.player-card:is([data-heat="60"], [data-heat="80"]) { position: relative; }
+.player-card:is([data-heat="60"], [data-heat="80"])::before {
   content: '';
   position: absolute;
   inset: -1px;
@@ -357,32 +357,76 @@ body {
   mask-composite: exclude;
   animation: sweep 4.6s linear infinite;
 }
-.player-card[data-heat="90"]::before {
-  background: repeating-conic-gradient(from var(--sweep, 0deg), #efa01c66 0deg 58deg, #ffa411 123deg, #fff5ab 164deg, #efa01c66 180deg);
-  animation-duration: 2.8s;
-  filter: drop-shadow(0 0 3px #ffbc42);
+.player-card[data-heat="80"]::before {
+  /* 环绕路径从左上圆角起步，让光带的亮部与火星一起出发。 */
+  background: repeating-conic-gradient(from calc(var(--sweep, 0deg) - 45deg), #efa01c66 0deg 58deg, #ffa411 123deg, #fff5ab 164deg, #efa01c66 180deg);
+  animation-duration: var(--lap);
+  animation-delay: var(--heat-delay);
 }
+.player-card[data-heat="80"] { --lap: 2.8s; }
+/* 光晕单独画在边框外，避开流光的遮罩和提交时变化的卡片阴影。 */
+.player-card:is([data-heat="60"], [data-heat="80"])::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: 0 0 4px 1px #ffb32b66, 0 0 12px 2px #ffa31a33;
+}
+.player-card[data-heat="80"]::after {
+  box-shadow: 0 0 5px 1px #ffc037a6, 0 0 16px 3px #ff981a59;
+}
+.heat-trail { display: none; }
 @keyframes orbit { to { offset-distance: 100%; } }
-@supports (offset-path: inset(1px round 12px)) {
-  :root:not([data-reduced]) .player-card[data-heat="90"]::after {
-    content: '';
+/* 火星在同一条圆角路径上逐渐落后，沿边框法线散开，转角处不会横穿卡片。 */
+@keyframes ember {
+  from { offset-distance: 0%; opacity: 0; transform: translateY(0) scale(.5); }
+  12% { opacity: 1; transform: translateY(0) scale(1); }
+  60% { opacity: .8; }
+  to { offset-distance: var(--lag); opacity: 0; transform: translateY(var(--drift)) scale(.35); }
+}
+@supports (offset-path: inset(0 round 12px)) and (animation-composition: add) {
+  :root:not([data-reduced]) .heat-trail {
+    display: block;
     pointer-events: none;
     position: absolute;
-    width: 5px;
-    height: 4px;
-    offset-path: inset(0 round 12px);
-    border-radius: 50%;
-    background: #fff6c1;
-    box-shadow: 0 0 6px 2px #ffa600, -10px 2px 1px #ffbb31, -19px -3px 0 -1px #ffab14, -25px 3px 1px -1px #fdae17;
-    animation: orbit 2.8s linear infinite;
+    inset: 0;
   }
+  .heat-trail::before, .heat-trail i {
+    position: absolute;
+    offset-path: inset(0 round var(--radius));
+    border-radius: 50%;
+  }
+  .heat-trail::before {
+    content: '';
+    animation: orbit var(--lap) linear var(--heat-delay) infinite;
+    width: 6px;
+    height: 4px;
+    background: #fff9d9;
+    box-shadow: 0 0 4px 1px #ffda64, 0 0 10px 3px #ffa600;
+  }
+  .heat-trail i {
+    width: 3px;
+    height: 3px;
+    opacity: 0;
+    background: #ffec96;
+    box-shadow: 0 0 2px 1px #ff9300, 0 0 5px #ffb414;
+    animation: orbit var(--lap) linear var(--heat-delay) infinite,
+      ember var(--life) cubic-bezier(.25,.5,.6,1) calc(var(--heat-delay) - .2s) infinite;
+    animation-composition: replace, add;
+  }
+  .heat-trail i:nth-child(1) { --life: .43s; --lag: -6%; --drift: -8px; }
+  .heat-trail i:nth-child(2) { --life: .31s; --lag: -4%; --drift: 5px; }
+  .heat-trail i:nth-child(3) { --life: .53s; --lag: -8%; --drift: -4px; }
+  .heat-trail i:nth-child(4) { --life: .37s; --lag: -5%; --drift: -10px; }
+  .heat-trail i:nth-child(5) { --life: .47s; --lag: -7%; --drift: 7px; }
 }
 @keyframes score-light {
   50% { text-shadow: 0 0 4px #ffde75, 0 0 12px #ffa700; }
 }
-.player-card[data-heat="90"] .player-score { animation: score-light 1.9s ease-in-out infinite; }
-.player-progress:is([data-heat="80"], [data-heat="90"], [data-heat="100"]) .ring-fill { stroke: #f3a718; }
-.player-progress:is([data-heat="80"], [data-heat="90"]) .ring-glint { stroke: #fff4bc; }
+.player-card[data-heat="80"] .player-score { animation: score-light 1.9s ease-in-out infinite; }
+.player-progress:is([data-heat="60"], [data-heat="80"], [data-heat="100"]) .ring-fill { stroke: #f3a718; }
+.player-progress:is([data-heat="60"], [data-heat="80"]) .ring-glint { stroke: #fff4bc; }
 
 .score-row {
   position: relative;
@@ -886,8 +930,8 @@ button, input, [tabindex] { scroll-margin-block: 16px 100px; }
   animation: none !important;
   transition: none !important;
 }
-:root[data-reduced] .player-progress[data-heat="60"] .ring-fill { stroke-width: 2.8; }
-:root[data-reduced] .player-card[data-heat="90"] .player-score { text-shadow: 0 0 6px #ffc54b99; }
+:root[data-reduced] .player-progress[data-heat="40"] .ring-fill { stroke-width: 2.8; }
+:root[data-reduced] .player-card[data-heat="80"] .player-score { text-shadow: 0 0 6px #ffc54b99; }
 :root[data-paused] *, :root[data-paused] *::before, :root[data-paused] *::after {
   animation-play-state: paused !important;
 }
@@ -1598,7 +1642,7 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
   /** @param {number} score @param {number} target */
   function progressTier(score, target) {
     const ratio = score / target;
-    return ratio >= 1 ? 100 : ratio >= .9 ? 90 : ratio >= .8 ? 80 : ratio >= .6 ? 60 : 0;
+    return ratio >= 1 ? 100 : ratio >= .8 ? 80 : ratio >= .6 ? 60 : ratio >= .4 ? 40 : 0;
   }
 
   /** @param {Game} state */
@@ -2030,10 +2074,13 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
       if (isWinner) card.classList.add('winner');
       if (isLocked && !isWinner) card.classList.add('locked');
       if (!isLocked) card.dataset.heat = String(tiers[i]);
+      const showSparks = !isLocked && tiers[i] === 80;
+      if (showSparks) card.style.setProperty('--heat-delay', -(i + 1) * .41 + 's');
       card.dataset.playerIndex = String(i);
 
       card.innerHTML = `
         <span class="glass-lens" aria-hidden="true"></span>
+        ${showSparks ? '<span class="heat-trail" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>' : ''}
         <div class="score-row">
           <div>
             <div class="player-name" id="name-${i}">${escapeHtml(name)}</div>
@@ -2112,7 +2159,7 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
               <circle class="ring-fill" cx="10" cy="10" r="8" stroke-width="2"
                 stroke-dasharray="${RING_CIRC.toFixed(2)}" stroke-dashoffset="${ringOffset(scores[i], game.target)}"
                 transform="rotate(-90 10 10)"/>
-              ${!isLocked && tiers[i] >= 60 ? `<circle class="ring-glint" cx="10" cy="10" r="8"
+              ${!isLocked && tiers[i] > 0 ? `<circle class="ring-glint" cx="10" cy="10" r="8"
                 transform="rotate(-90 10 10)" style="--trace:${trace}px"/>` : ''}
             </svg>
             ${isTop ? '<span class="crown">👑</span>' : ''}
