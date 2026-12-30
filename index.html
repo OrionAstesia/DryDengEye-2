@@ -64,11 +64,16 @@ body {
   margin-top: 2px;
 }
 
-/* ===== Setup Screen ===== */
-.setup {
+/* 三类面板共用实底回退。输入框、骰子与弹窗仍使用独立的实色背景。 */
+.setup, .player-card, .round-history {
+  --panel-shadow: var(--glass-shadow, var(--shadow));
   background: var(--card-bg);
   border-radius: var(--radius);
-  box-shadow: var(--shadow);
+  box-shadow: var(--panel-shadow);
+}
+
+/* ===== Setup Screen ===== */
+.setup {
   padding: 24px;
 }
 .setup h2 {
@@ -142,6 +147,7 @@ body {
   background: var(--card-bg);
   transition: border-color .15s;
 }
+.setup input::placeholder { color: var(--text-secondary); opacity: 1; }
 .setup input:focus {
   outline: none;
   border-color: var(--primary);
@@ -308,9 +314,6 @@ body {
   display: grid;
   grid-template-rows: 1fr auto;
   padding: 12px;
-  background: var(--card-bg);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
 }
 .player-card.deduct {
   --ink: #b91c1c;
@@ -318,10 +321,10 @@ body {
   --line: #fecaca;
 }
 .player-card.winner {
-  box-shadow: 0 0 0 3px var(--success), 0 0 20px rgba(22,163,74,.3);
+  --panel-shadow: var(--glass-shadow, var(--shadow)), 0 0 0 3px var(--success), 0 0 20px rgba(22,163,74,.3);
 }
 .player-card.winner .player-name { color: var(--success); }
-.player-card.locked { opacity: .6; pointer-events: none; }
+.player-card.locked { color: var(--text-secondary); pointer-events: none; }
 
 /* 临近目标：只沿进度环的已填充部分扫光，描边不改变卡片尺寸。 */
 @property --sweep { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
@@ -755,6 +758,125 @@ body {
   --tint: var(--danger-light);
   --line: #843f52;
 }
+
+/* 高光坐标只在玻璃装饰层上变化，不移动卡片及其控件。 */
+@property --glint-x { syntax: "<percentage>"; inherits: true; initial-value: 16%; }
+@property --glint-y { syntax: "<percentage>"; inherits: true; initial-value: 0%; }
+.glass-lens { display: none; }
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  :root {
+    --ice: #d0e8f9;
+    --violet: #dbd3fb;
+    --glass: 255 255 255;
+    --sheen: rgb(255 255 255 / 52%);
+    --arc: rgb(255 255 255 / 46%);
+    --rim: #fffffffa;
+    --reflex: #759bd470;
+    --glass-shadow: inset 0 1px 1px #fff, inset 0 -2px 4px #8495c63b,
+      0 2px 4px #243b6612, 0 12px 30px #243b6617;
+    --stripe: rgb(54 91 157 / 4%);
+  }
+  :root[data-theme="dark"] {
+    --ice: #304861;
+    --violet: #433f5d;
+    --glass: 23 34 53;
+    --sheen: rgb(185 217 255 / 9%);
+    --arc: rgb(198 229 255 / 6%);
+    --rim: #e3f4ffa6;
+    --reflex: #7eacfa52;
+    --glass-shadow: inset 0 1px 1px #daebff4d, inset 0 -2px 5px #030a203b,
+      0 2px 5px #060b1626, 0 12px 30px #060b1638;
+    --stripe: rgb(170 203 255 / 5%);
+  }
+  /* 浅色光斑和表格交替行上的小字需要更深的前景色。 */
+  [data-theme="light"] .header .subtitle { color: #40516a; }
+  [data-theme="light"] :is(.round-history, .row-ghost, .player-card.winner) {
+    --success: #13743b;
+    --danger: #c7202a;
+  }
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      radial-gradient(ellipse 48% 58% at 21% 24%, var(--ice), transparent),
+      radial-gradient(ellipse 46% 60% at 79% 78%, var(--violet), transparent);
+  }
+  .setup { --frost: 18px; --density: 52%; }
+  .player-card { --frost: 12px; --density: 62%; }
+  .round-history { --frost: 12px; --density: 78%; }
+  .setup, .player-card, .round-history {
+    position: relative;
+    background: rgb(var(--glass) / var(--density));
+    -webkit-backdrop-filter: blur(var(--frost));
+    backdrop-filter: blur(var(--frost));
+  }
+  /* 玻璃外沿的亮线、内侧柔光和对角反光由独立图层模拟，留出玩家卡片的金边和火星。 */
+  .glass-lens {
+    --glint-x: 16%;
+    --glint-y: 0%;
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    border-radius: inherit;
+    background:
+      radial-gradient(ellipse 66% 64px at 12% 0%, var(--arc), 32%, transparent),
+      radial-gradient(ellipse 65% 85% at var(--glint-x) var(--glint-y), var(--sheen), transparent 86%),
+      radial-gradient(ellipse 90% 42% at 90% 115%, var(--sheen), transparent);
+    box-shadow: inset 0 0 0 1px var(--sheen), inset 0 0 10px var(--sheen);
+    transition: --glint-x .55s ease-out, --glint-y .55s ease-out;
+  }
+  .glass-lens::before, .glass-lens::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+  }
+  .glass-lens::before {
+    padding: 1px;
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    background: linear-gradient(135deg, var(--rim), transparent 32%, var(--reflex) 55%, transparent 72%, var(--rim));
+  }
+  .glass-lens::after {
+    /* 反光从四边向内衰减，避免沿内缘形成第二道硬边。 */
+    --fade: #000, #0005 2px, #0001 5px, transparent 9px;
+    --edge-mask: linear-gradient(to bottom, var(--fade)), linear-gradient(to top, var(--fade)),
+      linear-gradient(to right, var(--fade)), linear-gradient(to left, var(--fade));
+    -webkit-mask: var(--edge-mask);
+    mask: var(--edge-mask);
+    background:
+      radial-gradient(ellipse 30% 80% at var(--glint-x) var(--glint-y), var(--rim), transparent),
+      radial-gradient(ellipse 24% 70% at calc(100% - var(--glint-x)) calc(100% - var(--glint-y)), var(--reflex), transparent);
+  }
+  :root:not([data-reduced]) .glass-lens.lit {
+    --glint-x: var(--hit-x);
+    --glint-y: var(--hit-y);
+    transition-duration: .14s;
+  }
+  :root:not([data-reduced]) .glass-lens.lit.pressed { transition-duration: 0s; }
+  @media (pointer: coarse), (max-width: 600px) {
+    .players-grid:has(> :nth-child(8)) .player-card { --frost: 8px; }
+  }
+  /* 部分浏览器支持模糊，但不识别透明度偏好。仅在明确要求减少透明度时关闭。 */
+  @media (prefers-reduced-transparency: reduce) {
+    body::before { content: none; }
+    .glass-lens { display: none; }
+    .setup, .player-card, .round-history {
+      --glass-shadow: initial;
+      --stripe: initial;
+      background: var(--card-bg);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
+}
+
 body, button, input, textarea { font-variant-numeric: tabular-nums; }
 button, input { touch-action: manipulation; }
 button, .setup input { min-height: 44px; }
@@ -1041,9 +1163,6 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
 /* ===== 回合记录表 ===== */
 .round-history {
   position: relative;
-  background: var(--card-bg);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
   padding: clamp(10px, 2vw, 20px);
   margin-bottom: 16px;
 }
@@ -1162,7 +1281,7 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
   #editHint { display: none; }
 }
 .round-table tbody tr:last-child > * { border-bottom: none; }
-.round-table tbody tr:nth-child(even) td { background: var(--soft); }
+.round-table tbody tr:nth-child(even) td { background: var(--stripe, var(--soft)); }
 .round-table tbody tr:hover > * { background: var(--bg); }
 .table-player {
   display: block;
@@ -1278,6 +1397,7 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
 
   <!-- Setup Screen -->
   <div class="setup" id="setupScreen">
+    <span class="glass-lens" aria-hidden="true"></span>
     <div class="title-row" id="setupTitle">
       <h2>开始新游戏</h2>
       <button id="btnAppearance" class="appearance" aria-label="显示设置" title="显示设置" aria-haspopup="dialog">
@@ -1318,6 +1438,7 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
     </div>
     <div class="players-grid" id="playersGrid"></div>
     <section class="round-history" id="roundHistory" hidden>
+      <span class="glass-lens" aria-hidden="true"></span>
       <div class="history-header">
         <h3 id="historyTitle">回合记录</h3>
         <button class="btn btn-secondary btn-copy" aria-live="polite">复制战绩</button>
@@ -1912,6 +2033,7 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
       card.dataset.playerIndex = String(i);
 
       card.innerHTML = `
+        <span class="glass-lens" aria-hidden="true"></span>
         <div class="score-row">
           <div>
             <div class="player-name" id="name-${i}">${escapeHtml(name)}</div>
@@ -2305,6 +2427,7 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
     /** @param {Element} [scope] */
     function stop(scope = document.body) {
       if (scope === document.body) {
+        releaseLens();
         endVictory();
         endRipple();
       }
@@ -2593,9 +2716,9 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
       });
       play(orb, 'round-orb', undo ? 470 : 100, 250, undo ? path.reverse() : path, 'linear');
       play(card, 'round-flash', undo ? 570 : 400, 250, [
-        { boxShadow: 'var(--shadow)' },
-        { boxShadow: `0 0 0 2px ${spark}, 0 0 20px ${spark}88`, offset: .24 },
-        { boxShadow: 'var(--shadow)' },
+        { boxShadow: 'var(--panel-shadow)' },
+        { boxShadow: `var(--panel-shadow), 0 0 0 2px ${spark}, 0 0 20px ${spark}88`, offset: .24 },
+        { boxShadow: 'var(--panel-shadow)' },
       ]);
       play(input, 'round-draft', undo ? 650 : 400, 220, [
         { boxShadow: 'inset 1px 0 var(--line)' },
@@ -3053,6 +3176,41 @@ dialog p { color: var(--text-secondary); margin-top: 10px; font-size: .95rem; }
       }
       tick(performance.now());
     }
+
+    /** @type {HTMLElement | null} */
+    let litLens = null;
+    const solid = matchMedia('(prefers-reduced-transparency: reduce)');
+    function releaseLens() {
+      litLens?.classList.remove('lit', 'pressed');
+      litLens = null;
+    }
+    /** @param {PointerEvent} e */
+    function lightLens(e) {
+      if (!enabled() || solid.matches || !e.isPrimary || !(e.target instanceof Element)) return;
+      // 滚动时不追踪手指。仅按下时采样一次，松开时由 CSS 平滑复位。
+      if (e.pointerType === 'touch' && e.type !== 'pointerdown') return;
+      const panel = e.target.closest('.setup, .player-card, .round-history');
+      const lens = panel?.querySelector('.glass-lens');
+      if (!(lens instanceof HTMLElement)) return;
+      const box = lens.getBoundingClientRect();
+      if (!box.width || !box.height) return;
+      if (litLens !== lens) releaseLens();
+      litLens = lens;
+      lens.style.setProperty('--hit-x', Math.round((e.clientX - box.left) / box.width * 100) + '%');
+      lens.style.setProperty('--hit-y', Math.round((e.clientY - box.top) / box.height * 100) + '%');
+      lens.classList.toggle('pressed', e.pointerType === 'touch');
+      lens.classList.add('lit');
+    }
+    document.addEventListener('pointermove', lightLens);
+    document.addEventListener('pointerdown', lightLens);
+    document.addEventListener('pointerup', e => {
+      if (e.pointerType === 'touch') releaseLens();
+    });
+    document.addEventListener('pointerout', e => {
+      if (litLens && !(e.relatedTarget instanceof Node && litLens.parentElement?.contains(e.relatedTarget))) releaseLens();
+    });
+    document.addEventListener('pointercancel', releaseLens);
+    solid.addEventListener('change', releaseLens);
 
     playersGrid.addEventListener('pointermove', e => {
       if (e.pointerType === 'touch' || !enabled()) return;

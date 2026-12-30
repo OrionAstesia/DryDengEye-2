@@ -425,6 +425,87 @@ test('触控窄屏和桌面回合表双向滚动时固定表头、回合列和�
   assert.equal(await page.locator('tbody th').first().textContent(), '26');
 });
 
+test('液态玻璃仅覆盖三类面板，主题切换时输入框、表头和回合列仍为实底', async t => {
+  const page = await open(t, { colorScheme: 'light', reducedMotion: 'reduce' });
+  const enabled = await page.evaluate(() =>
+    CSS.supports('(backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))') &&
+    !matchMedia('(prefers-reduced-transparency: reduce)').matches);
+  const panels = async glass => {
+    const styles = await page.evaluate(() => {
+      const style = selector => getComputedStyle(document.querySelector(selector));
+      const blur = s => s.backdropFilter || s.webkitBackdropFilter || 'none';
+      const cards = ['.setup', '.player-card', '.round-history'].map(style);
+      const solid = ['.setup input', '.game-info', '.round-table thead th', '.round-table tbody th',
+        '.round-input-group', '.bottom-bar'].map(style);
+      return {
+        blur: cards.map(blur),
+        transparent: cards.map(s => s.backgroundColor.startsWith('rgba(')),
+        lenses: [...document.querySelectorAll('.glass-lens')].map(el => getComputedStyle(el).display),
+        solid: solid.every(s => blur(s) === 'none' && s.backgroundColor.startsWith('rgb(')),
+        tint: cards[0].backgroundColor,
+      };
+    });
+    assert.deepEqual(styles.blur, glass ? ['blur(18px)', 'blur(12px)', 'blur(12px)'] : Array(3).fill('none'));
+    assert.deepEqual(styles.transparent, Array(3).fill(glass));
+    assert.deepEqual(styles.lenses, Array(4).fill(glass ? 'block' : 'none'));
+    assert.ok(styles.solid);
+    return styles.tint;
+  };
+  await start(page);
+  await page.fill('#round-0', '46');
+  await page.click('#btnSubmitRound');
+  const light = await panels(enabled);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.waitForSelector('html[data-theme="dark"]');
+  assert.notEqual(await panels(enabled), light);
+  if (browser.browserType() === chromium) {
+    const session = await page.context().newCDPSession(page);
+    await session.send('Emulation.setEmulatedMedia', {
+      features: [{ name: 'prefers-reduced-transparency', value: 'reduce' }],
+    });
+    await panels(false);
+  }
+  assert.deepEqual(await scores(page), ['46', '0']);
+});
+
+test('液态玻璃的高光随指针移动，触控取消或减少动效时复位，不影响掷骰', async t => {
+  const page = await open(t, { reducedMotion: 'no-preference', hasTouch: true });
+  await start(page);
+  const card = page.locator('.player-card').first();
+  const lens = card.locator('.glass-lens');
+  if (!(await lens.isVisible())) return t.skip('此环境使用实底');
+  assert.equal(await lens.evaluate(el => getComputedStyle(el).pointerEvents), 'none');
+  assert.match(await lens.evaluate(el => getComputedStyle(el).backgroundImage), /radial-gradient/);
+  assert.match(await lens.evaluate(el => {
+    const edge = getComputedStyle(el, '::after');
+    return edge.maskImage || edge.webkitMaskImage;
+  }), /linear-gradient/);
+  const box = await card.boundingBox();
+  const glint = () => lens.evaluate(el => parseFloat(getComputedStyle(el).getPropertyValue('--glint-x')));
+  const initial = await glint();
+  await page.mouse.move(box.x + box.width * .84, box.y + 10);
+  await page.waitForFunction(() => {
+    const el = document.querySelector('.glass-lens.lit');
+    return el && parseFloat(getComputedStyle(el).getPropertyValue('--glint-x')) > 80;
+  });
+  await page.mouse.move(0, 0);
+  await page.waitForFunction(x => parseFloat(getComputedStyle(document.querySelector('.player-card .glass-lens'))
+    .getPropertyValue('--glint-x')) === x, initial);
+  const touch = { pointerType: 'touch', isPrimary: true, clientX: box.x + box.width / 2, clientY: box.y + 15 };
+  await card.dispatchEvent('pointerdown', touch);
+  assert.ok(Math.abs(await glint() - 50) < 1);
+  await card.dispatchEvent('pointercancel', touch);
+  assert.equal(await page.locator('.glass-lens.lit').count(), 0);
+  await card.locator('[data-amount="3"]').tap();
+  assert.deepEqual(await draft(page), ['3', '0']);
+  assert.equal(await page.locator('.glass-lens.lit').count(), 0);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.waitForSelector('html[data-reduced]');
+  await page.mouse.move(box.x + box.width * .84, box.y + 10);
+  assert.equal(await glint(), initial);
+  assert.equal(await page.locator('.glass-lens.lit').count(), 0);
+});
+
 test('显示设置跟随系统并单独保存，减少动态效果同时关闭得分与弹窗动画', async t => {
   const page = await open(t, { colorScheme: 'dark', reducedMotion: 'reduce' });
   const root = page.locator('html');
